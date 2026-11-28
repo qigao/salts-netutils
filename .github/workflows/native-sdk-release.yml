@@ -2,6 +2,14 @@ name: Qualify native SDK release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the exact qualified SDK version from master
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches: [master]
   pull_request:
     paths:
       - '.env.example'
@@ -51,3 +59,53 @@ jobs:
       triplet: ${{ matrix.triplet }}
       preset: ${{ matrix.preset }}
       android_abi: ${{ matrix.abi }}
+
+  assemble:
+    name: Assemble qualified SaltsNetUtils release
+    needs: [native, android]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: salts-netutils-sdk-*
+          path: build/qualified-sdk
+      - name: Assemble immutable release inputs
+        run: python3 cmake/ci/assemble-sdk-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salts-netutils-release-${{ github.sha }}
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish explicitly requested native SDK release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/master'
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: salts-netutils-release-${{ github.sha }}
+          path: dist/
+      - name: Publish exact qualified source and native archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["version-semver"])')
+          tag=v$version
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git tag -l "$tag")"
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SaltsNetUtils $version" --generate-notes
