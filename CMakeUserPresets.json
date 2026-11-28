@@ -196,6 +196,16 @@
         "ci-vcpkg",
         "android-x64-release-user"
       ]
+    },
+    {
+      "name": "llvm-mingw-native-arm64-release-user",
+      "displayName": "Native Windows ARM64 LLVM-MinGW Release",
+      "inherits": [
+        "llvm-mingw-arm64-release-user"
+      ],
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": null
+      }
     }
   ],
   "buildPresets": [
@@ -478,6 +488,22 @@
       "name": "install-ci-android-x64-release-user",
       "inherits": "install-android-x64-release-user",
       "configurePreset": "ci-android-x64-release-user"
+    },
+    {
+      "name": "llvm-mingw-native-arm64-release-user",
+      "inherits": [
+        "base-build",
+        "build-windows"
+      ],
+      "configurePreset": "llvm-mingw-native-arm64-release-user"
+    },
+    {
+      "name": "install-llvm-mingw-native-arm64-release-user",
+      "inherits": [
+        "base-install",
+        "build-windows"
+      ],
+      "configurePreset": "llvm-mingw-native-arm64-release-user"
     }
   ],
   "testPresets": [
@@ -587,6 +613,14 @@
         "gcc-arm64-release-user"
       ],
       "configurePreset": "ci-gcc-arm64-release-user"
+    },
+    {
+      "name": "llvm-mingw-native-arm64-release-user",
+      "inherits": [
+        "base-test",
+        "test-windows"
+      ],
+      "configurePreset": "llvm-mingw-native-arm64-release-user"
     }
   ]
 }

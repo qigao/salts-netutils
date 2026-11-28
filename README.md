@@ -515,12 +515,11 @@ then `pwsh -File cmake/ci/verify-installed-sdk.ps1` from the MSVC environment.
 
 ## Build with the split SDKs
 
-Use [`.env.example`](.env.example) to select vcpkg-cache 0.1.8, SaltsBase
-0.1.10, CMeta 0.1.10, SaltsCNet 0.1.18 with the SNMPv3 crypto extensions,
-and SaltsUtils 0.1.8. These versions share the same Base SDK. The published
-SaltsCNet 0.1.18 release predates the SNMPv3 extensions. Build and install
-SaltsCNet with the extension patch, then set `SALTS_CNET_ROOT` to that install
-prefix. Its CMake package exposes `SaltsCNet_LEGACY_SNMP_CRYPTO`.
+Use [`.env.example`](.env.example) to select vcpkg-cache 0.1.9, SaltsBase
+0.1.11, CMeta 0.1.11, SaltsCNet 0.1.21 and SaltsUtils 0.1.10.
+SaltsCNet must be the published release exporting
+`SaltsCNet_LEGACY_SNMP_CRYPTO`. Missing or incompatible released SDKs fail
+before compilation; no private CNet source build or embedded SDK is used.
 
 The `native-release-user` preset uses LLVM-MinGW and the preinstalled
 `qigao-x64-windows-llvm-mingw` payload. The `msvc-release-user` preset uses
@@ -547,10 +546,8 @@ cmake --build --preset install-native-release-user
 ```
 
 The native build uses the shared SDKs in place. `install-native-release-user`
-writes to `build/native-release-user/stage`. Release qualification builds
-SaltsCNet from `SALTS_CNET_REF` and restores each profile's released SDKs and
-vcpkg payload. The release archives include the compatible SaltsCNet SDK in
-`dependencies/salts-cnet`.
+writes to `build/native-release-user/stage`. Release qualification restores each profile's released SDKs and vcpkg payload.
+The release archives contain SaltsNet's own SDK; CNet is a separate matched dependency.
 
 `BUILD_TESTING` controls all test targets, and `BUILD_EXAMPLES` controls all
 examples, including the email clients. Email and MIME test directories own their

@@ -23,11 +23,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: windows-llvm-mingw-x64, runner: windows-2025, host: windows-x64, triplet: qigao-x64-windows-llvm-mingw, preset: native-release-user, cnet_preset: native-release-user}
-          - {profile: windows-msvc-x64, runner: windows-2025, host: windows-x64, triplet: x64-windows, preset: msvc-release-user, cnet_preset: msvc-release-user}
-          - {profile: linux-clang-x64, runner: ubuntu-24.04, host: linux-x64, triplet: x64-linux, preset: llvm-native-release-user, cnet_preset: llvm-native-release-user}
-          - {profile: linux-clang-arm64, runner: ubuntu-24.04-arm, host: linux-arm64, triplet: arm64-linux, preset: llvm-native-release-user, cnet_preset: llvm-native-release-user}
-          - {profile: macos-clang-arm64, runner: macos-15, host: macos-arm64, triplet: arm64-osx, preset: llvm-native-release-user, cnet_preset: llvm-native-release-user}
+          - {profile: windows-llvm-mingw-x64, runner: windows-2025, host: windows-x64, triplet: qigao-x64-windows-llvm-mingw, preset: native-release-user}
+          - {profile: windows-llvm-mingw-arm64, runner: windows-11-arm, host: windows-arm64, triplet: qigao-arm64-windows-llvm-mingw, preset: llvm-mingw-native-arm64-release-user}
+          - {profile: linux-clang-x64, runner: ubuntu-24.04, host: linux-x64, triplet: x64-linux, preset: llvm-native-release-user}
+          - {profile: linux-clang-arm64, runner: ubuntu-24.04-arm, host: linux-arm64, triplet: arm64-linux, preset: llvm-native-release-user}
+          - {profile: macos-clang-arm64, runner: macos-15, host: macos-arm64, triplet: arm64-osx, preset: llvm-native-release-user}
     uses: ./.github/workflows/native-build.yml
     with:
       profile: ${{ matrix.profile }}
@@ -35,7 +35,6 @@ jobs:
       host: ${{ matrix.host }}
       triplet: ${{ matrix.triplet }}
       preset: ${{ matrix.preset }}
-      cnet_preset: ${{ matrix.cnet_preset }}
 
   android:
     strategy:
@@ -51,5 +50,4 @@ jobs:
       host: linux-x64
       triplet: ${{ matrix.triplet }}
       preset: ${{ matrix.preset }}
-      cnet_preset: android-release-user
       android_abi: ${{ matrix.abi }}
