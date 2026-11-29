@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,9 @@ SELECTION = {
 }
 INFRA = SOURCE / "build" / "upstream" / "vcpkg-cache"
 RESTORE = ["python", str(INFRA / "scripts" / "restore-native-dependency.py")]
+SPEC = importlib.util.spec_from_file_location("cache_transport", INFRA / "scripts" / "setup-compiler-toolchain.py")
+TRANSPORT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(TRANSPORT)
 PACKAGES = {
     "salts-base": ("SALTS_BASE", "SaltsBase"),
     "cmeta": ("CMETA", "CMeta"),
@@ -46,13 +50,14 @@ def verify_digest(path, expected, size):
 
 
 def release_asset(repository, version, destination, asset):
-    subprocess.run(
-        ["gh", "release", "download", f"v{version}", "--repo", repository,
-         "--pattern", asset["name"], "--dir", str(destination)],
-        check=True,
-    )
-    path = destination / asset["name"]
-    verify_digest(path, asset["digest"].removeprefix("sha256:"), asset["size"])
+    name = asset["name"]
+    url = f"https://github.com/{repository}/releases/download/v{version}/{name}"
+    if Path(name).name != name or asset["browser_download_url"] != url:
+        raise ValueError(f"Noncanonical SDK asset: {name}")
+    path = destination / name
+    digest = asset["digest"].removeprefix("sha256:")
+    TRANSPORT.verified_download(url, path, digest, asset["size"])
+    verify_digest(path, digest, asset["size"])
     return path
 
 
@@ -87,6 +92,61 @@ def restore_sdk(name, version_key, cmake_name, profile, destination, base):
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
 
 
+def restore_cnet(profile, destination, base):
+    version = SELECTION["SALTS_CNET_VERSION"]
+    repository = "qigao/salts-cnet"
+    rid = {
+        "windows-llvm-mingw-x64": "windows-x64",
+        "windows-llvm-mingw-arm64": "windows-arm64",
+        "linux-clang-x64": "linux-x64",
+        "linux-clang-arm64": "linux-arm64",
+        "macos-clang-arm64": "macos-arm64",
+        "android-x64": "android-x64",
+        "android-arm64": "android-arm64",
+    }[profile]
+    pin = json.loads((SOURCE / "cmake/ci/cnet-release-lock.json").read_text(encoding="utf-8"))
+    if pin["repository"] != repository or pin["version"] != version:
+        raise ValueError("CNet version selection differs from the explicit release lock")
+    release = capture("gh", "api", f"repos/{repository}/releases/tags/v{version}")
+    if release["id"] != pin["release_id"] or release["target_commitish"] != pin["source"]:
+        raise ValueError("CNet release identity changed")
+    if release["draft"] or release["prerelease"] or release["tag_name"] != f"v{version}":
+        raise ValueError("CNet must be the selected stable release")
+    assets = {item["name"]: item for item in release["assets"]}
+    selected_manifest = assets[pin["manifest"]["name"]]
+    if selected_manifest["digest"] != "sha256:" + pin["manifest"]["sha256"] or selected_manifest["size"] != pin["manifest"]["size"]:
+        raise ValueError("CNet published manifest differs from the locked bytes")
+    path = release_asset(repository, version, destination, selected_manifest)
+    manifest = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (manifest["version"] != version or manifest["repository"] != repository
+            or manifest["tag"] != f"v{version}" or manifest["base_version"] != base["version"]
+            or manifest["cache_version"] != SELECTION["VCPKG_CACHE_VERSION"]):
+        raise ValueError("CNet release was built against a different SDK family")
+    if manifest["commit"] != pin["source"] or str(manifest["ci"]["runId"]) != pin["producer"]:
+        raise ValueError("CNet manifest differs from the exact published producer")
+    producer = capture("gh", "api", f"repos/{repository}/actions/runs/{manifest['ci']['runId']}")
+    if producer["conclusion"] != "success" or producer["head_sha"] != manifest["commit"]:
+        raise ValueError("CNet release lacks a successful exact-source producer run")
+    sdk, = (row for row in manifest["sdks"] if row["profile"] == rid)
+    expected = pin["assets"][sdk["file"]]
+    if sdk["sha256"] != expected["sha256"] or sdk["sizeBytes"] != expected["size"]:
+        raise ValueError("CNet profile archive differs from the explicit release lock")
+    archive = release_asset(repository, version, destination, assets[sdk["file"]])
+    verify_digest(archive, sdk["sha256"], sdk["sizeBytes"])
+    root = destination / "salts-cnet"
+    root.mkdir()
+    with tarfile.open(archive) as tar:
+        tar.extractall(root, filter="data")
+    embedded = json.loads((root / "salts-cnet-sdk-manifest.json").read_text(encoding="utf-8-sig"))
+    if (embedded != sdk["sdk_manifest"] or embedded["source"] != manifest["commit"]
+            or embedded["version"] != version or embedded["profile"] != rid):
+        raise ValueError("CNet embedded provenance mismatch")
+    config = root / "lib/cmake/SaltsCNet/SaltsCNetConfig.cmake"
+    if not config.is_file():
+        raise ValueError("CNet release package config is missing")
+    return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", required=True)
@@ -97,7 +157,7 @@ def main():
     destination.mkdir(parents=True)
     environment = {key: SELECTION[key] for key in
                    ("VCPKG_CACHE_VERSION", "SALTS_BASE_VERSION", "SALTS_CNET_VERSION",
-                    "SALTS_CNET_REF", "CMETA_VERSION", "SALTS_UTILS_VERSION")}
+                    "CMETA_VERSION", "SALTS_UTILS_VERSION")}
     os.environ.update(environment)
 
     versions = {}
@@ -105,6 +165,9 @@ def main():
         root, versions[name] = restore_sdk(name, version_key, cmake_name, args.profile,
                                            destination, versions.get("salts-base"))
         environment[f"{version_key}_ROOT"] = root.as_posix()
+
+    root, versions["salts-cnet"] = restore_cnet(args.profile, destination, versions["salts-base"])
+    environment["SALTS_CNET_ROOT"] = root.as_posix()
 
     selection = destination / "vcpkg-release.json"
     selection.write_text(json.dumps({

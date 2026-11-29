@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "repository": "qigao/salts-cnet",
+  "version": "0.1.22",
+  "release_id": 461989377,
+  "source": "2fe2ba29803d874dd5106998b537d3acd55338fe",
+  "producer": "46210069245",
+  "manifest": {
+    "name": "salts-cnet-0.1.22-manifest.json",
+    "sha256": "3d723f22ee7cc4f929371386ef97d7982760a1be4ccf95b13247870f151655b1",
+    "size": 4481
+  },
+  "assets": {
+    "salts-cnet-0.1.22-android-arm64.tar": {
+      "sha256": "63563920d657c3fa6e9e25be69895784323706333b257bd43b774a789bfef4de",
+      "size": 8120320
+    },
+    "salts-cnet-0.1.22-android-x64.tar": {
+      "sha256": "f2058017cec3b6fe990c43ae2776d61a5664a9023c86dc5c9fc09486912d6c60",
+      "size": 8058880
+    },
+    "salts-cnet-0.1.22-linux-arm64.tar": {
+      "sha256": "7938f33303428d4cdf1d02e21bf96b2b73583c08d0eae8a1cb57b39a9b17e2c3",
+      "size": 3614720
+    },
+    "salts-cnet-0.1.22-linux-x64.tar": {
+      "sha256": "ad258f9c1ab32cdf5c6a4bef7df420aab4a3fac7705bec8824560e5567e92572",
+      "size": 3604480
+    },
+    "salts-cnet-0.1.22-macos-arm64.tar": {
+      "sha256": "2390bc32b964a28cbedde2fdeb4d5d3c8642c23de87bc5f0c5f8451f0fe25062",
+      "size": 3123200
+    },
+    "salts-cnet-0.1.22-windows-arm64.tar": {
+      "sha256": "1b733c06a7c878542f125972befd79954cc8a4e6890881cb3f35d76da53558bc",
+      "size": 3340800
+    },
+    "salts-cnet-0.1.22-windows-x64.tar": {
+      "sha256": "3376536aec57705d50756bc6332a6b20f1d9d5ca7f6dc1478cc242d41fc0978d",
+      "size": 3659776
+    }
+  }
+}
