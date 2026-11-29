@@ -77,8 +77,19 @@ def restore_sdk(name, version_key, cmake_name, profile, destination, base):
     details = sdk.get("sdk_manifest", sdk)
     if base and details["base"]["sha256"] != base["sha256"]:
         raise ValueError(f"{repo} was built against a different Base SDK")
-    if name == "cmeta" and sdk["checkout"] != SELECTION["CMETA_REF"]:
-        raise ValueError("CMeta commit differs from .env.example")
+    if name == "cmeta":
+        selected = SELECTION["CMETA_REF"]
+        tag = capture("gh", "api", f"repos/{repo}/git/ref/tags/v{version}")["object"]
+        if (manifest["commit"] != selected or tag["type"] != "commit"
+                or tag["sha"] != selected):
+            raise ValueError("CMeta release commit differs from .env.example")
+        # The released archive is qualified at the PR merge checkout. The
+        # immutable release tag identifies its squash-merged source tree.
+        expected_tree = capture("gh", "api", f"repos/{repo}/git/commits/{selected}")["tree"]["sha"]
+        checkout = sdk["checkout"]
+        checkout_tree = capture("gh", "api", f"repos/{repo}/git/commits/{checkout}")["tree"]["sha"]
+        if checkout_tree != expected_tree:
+            raise ValueError("CMeta SDK checkout tree differs from the selected release")
     if name == "salts-utils" and details["cmeta_ref"] != SELECTION["CMETA_REF"]:
         raise ValueError("SaltsUtils was built against a different CMeta commit")
 
