@@ -1,42 +1,42 @@
 {
   "schema": 1,
   "repository": "qigao/salts-cnet",
-  "version": "0.1.21",
-  "release_id": 461968234,
-  "source": "9939b93b004ce13d308bdef84425d3daa75ea6a2",
-  "producer": "46206297919",
+  "version": "0.1.22",
+  "release_id": 461989377,
+  "source": "2fe2ba29803d874dd5106998b537d3acd55338fe",
+  "producer": "46210069245",
   "manifest": {
-    "name": "salts-cnet-0.1.21-manifest.json",
-    "sha256": "a291f139839921dc663c2477b73fb81ce7d9b19d49cf0f65b00ada3eb771348e",
+    "name": "salts-cnet-0.1.22-manifest.json",
+    "sha256": "3d723f22ee7cc4f929371386ef97d7982760a1be4ccf95b13247870f151655b1",
     "size": 4481
   },
   "assets": {
-    "salts-cnet-0.1.21-android-arm64.tar": {
-      "sha256": "862224eaee8ebd1d638a6102b7f70d7e9a554633624e9c03eaea852ba7cf8de1",
+    "salts-cnet-0.1.22-android-arm64.tar": {
+      "sha256": "63563920d657c3fa6e9e25be69895784323706333b257bd43b774a789bfef4de",
       "size": 8120320
     },
-    "salts-cnet-0.1.21-android-x64.tar": {
-      "sha256": "40eb474d2878f785e6d69f2434ce48c75bac06ff7931472d48dc9bac9b21b1f1",
+    "salts-cnet-0.1.22-android-x64.tar": {
+      "sha256": "f2058017cec3b6fe990c43ae2776d61a5664a9023c86dc5c9fc09486912d6c60",
       "size": 8058880
     },
-    "salts-cnet-0.1.21-linux-arm64.tar": {
-      "sha256": "22959ffe4139f3236b03d0915c5447a9005c07658f74a70925b4214e1b6296b1",
+    "salts-cnet-0.1.22-linux-arm64.tar": {
+      "sha256": "7938f33303428d4cdf1d02e21bf96b2b73583c08d0eae8a1cb57b39a9b17e2c3",
       "size": 3614720
     },
-    "salts-cnet-0.1.21-linux-x64.tar": {
-      "sha256": "2664bd8cc2716dd38cab05320b658c2671773a86f1bee8acf09ba9135c19b974",
+    "salts-cnet-0.1.22-linux-x64.tar": {
+      "sha256": "ad258f9c1ab32cdf5c6a4bef7df420aab4a3fac7705bec8824560e5567e92572",
       "size": 3604480
     },
-    "salts-cnet-0.1.21-macos-arm64.tar": {
-      "sha256": "b8c47e129b396eb730d31f6bf14ecab35a33cd46f8a97a33307403738902ea0e",
+    "salts-cnet-0.1.22-macos-arm64.tar": {
+      "sha256": "2390bc32b964a28cbedde2fdeb4d5d3c8642c23de87bc5f0c5f8451f0fe25062",
       "size": 3123200
     },
-    "salts-cnet-0.1.21-windows-arm64.tar": {
-      "sha256": "acc5c848ad8c39271c2c9cd9080336add08d01c49818ebfd2ddd247d437713b8",
+    "salts-cnet-0.1.22-windows-arm64.tar": {
+      "sha256": "1b733c06a7c878542f125972befd79954cc8a4e6890881cb3f35d76da53558bc",
       "size": 3340800
     },
-    "salts-cnet-0.1.21-windows-x64.tar": {
-      "sha256": "9a394b8636255f96bb60f50433d270c8ec2e5dfc2083da46e16ed19e62dc167d",
+    "salts-cnet-0.1.22-windows-x64.tar": {
+      "sha256": "3376536aec57705d50756bc6332a6b20f1d9d5ca7f6dc1478cc242d41fc0978d",
       "size": 3659776
     }
   }
