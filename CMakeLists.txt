@@ -9,7 +9,7 @@ endif()
 # SaltsNet Project - Network tools built on Salts
 project(
   SaltsNet
-  VERSION 0.1.1
+  VERSION 0.1.2
   LANGUAGES C CXX)
 
 # Project configuration - output directories
@@ -66,7 +66,20 @@ if(NOT CMAKE_TOOLCHAIN_FILE AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
   endif()
 endif()
 
-include(cmake/SaltsNetDependencies.cmake)
+# Generate the same exact dependency requirements for the build and exported
+# package from the SDK versions selected by the release restore script.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/.env.example")
+foreach(_pin IN ITEMS SALTS_BASE_VERSION CMETA_VERSION SALTS_CNET_VERSION SALTS_UTILS_VERSION)
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/.env.example" _selection
+       REGEX "^${_pin}=")
+  if(NOT _selection MATCHES "^${_pin}=([0-9]+[.][0-9]+[.][0-9]+)$")
+    message(FATAL_ERROR "Missing or invalid SDK version pin ${_pin} in .env.example")
+  endif()
+  set(${_pin} "${CMAKE_MATCH_1}")
+endforeach()
+configure_file(cmake/SaltsNetDependencies.cmake.in SaltsNetDependencies.cmake @ONLY)
+include("${CMAKE_CURRENT_BINARY_DIR}/SaltsNetDependencies.cmake")
 include(FindTools)
 
 add_subdirectory(ice)
@@ -89,7 +102,6 @@ configure_package_config_file(
   "${CMAKE_SOURCE_DIR}/cmake/SaltsNetConfig.cmake.in"
   "${CMAKE_BINARY_DIR}/SaltsNetConfig.cmake"
   INSTALL_DESTINATION "lib/cmake/SaltsNet")
-configure_file(cmake/SaltsNetDependencies.cmake SaltsNetDependencies.cmake COPYONLY)
 
 # Generate the version file
 write_basic_package_version_file(
@@ -100,7 +112,7 @@ write_basic_package_version_file(
 # Install the config files
 install(FILES "${CMAKE_BINARY_DIR}/SaltsNetConfig.cmake"
               "${CMAKE_BINARY_DIR}/SaltsNetConfigVersion.cmake"
-              "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SaltsNetDependencies.cmake"
+              "${CMAKE_CURRENT_BINARY_DIR}/SaltsNetDependencies.cmake"
         DESTINATION "lib/cmake/SaltsNet")
 
 # Install the export set
