@@ -104,20 +104,33 @@ def restore_cnet(profile, destination, base):
         "android-x64": "android-x64",
         "android-arm64": "android-arm64",
     }[profile]
+    pin = json.loads((SOURCE / "cmake/ci/cnet-release-lock.json").read_text(encoding="utf-8"))
+    if pin["repository"] != repository or pin["version"] != version:
+        raise ValueError("CNet version selection differs from the explicit release lock")
     release = capture("gh", "api", f"repos/{repository}/releases/tags/v{version}")
+    if release["id"] != pin["release_id"] or release["target_commitish"] != pin["source"]:
+        raise ValueError("CNet release identity changed")
     if release["draft"] or release["prerelease"] or release["tag_name"] != f"v{version}":
         raise ValueError("CNet must be the selected stable release")
     assets = {item["name"]: item for item in release["assets"]}
-    path = release_asset(repository, version, destination, assets[f"salts-cnet-{version}-manifest.json"])
+    selected_manifest = assets[pin["manifest"]["name"]]
+    if selected_manifest["digest"] != "sha256:" + pin["manifest"]["sha256"] or selected_manifest["size"] != pin["manifest"]["size"]:
+        raise ValueError("CNet published manifest differs from the locked bytes")
+    path = release_asset(repository, version, destination, selected_manifest)
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     if (manifest["version"] != version or manifest["repository"] != repository
             or manifest["tag"] != f"v{version}" or manifest["base_version"] != base["version"]
             or manifest["cache_version"] != SELECTION["VCPKG_CACHE_VERSION"]):
         raise ValueError("CNet release was built against a different SDK family")
+    if manifest["commit"] != pin["source"] or str(manifest["ci"]["runId"]) != pin["producer"]:
+        raise ValueError("CNet manifest differs from the exact published producer")
     producer = capture("gh", "api", f"repos/{repository}/actions/runs/{manifest['ci']['runId']}")
     if producer["conclusion"] != "success" or producer["head_sha"] != manifest["commit"]:
         raise ValueError("CNet release lacks a successful exact-source producer run")
     sdk, = (row for row in manifest["sdks"] if row["profile"] == rid)
+    expected = pin["assets"][sdk["file"]]
+    if sdk["sha256"] != expected["sha256"] or sdk["sizeBytes"] != expected["size"]:
+        raise ValueError("CNet profile archive differs from the explicit release lock")
     archive = release_asset(repository, version, destination, assets[sdk["file"]])
     verify_digest(archive, sdk["sha256"], sdk["sizeBytes"])
     root = destination / "salts-cnet"
