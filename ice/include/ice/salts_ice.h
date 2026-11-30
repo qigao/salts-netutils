@@ -464,6 +464,25 @@ SALTSNET_ICE_C_API int ice_agent_get_selected_pair(
     ice_candidate_t *remote_out
 );
 
+/* Selected-path RTT from a locally initiated, authenticated ICE consent
+ * transaction. Includes transport submission/receive service overhead
+ * (and TURN relay when selected), not a one-way delay or media RTT.
+ * Zero milliseconds can be a valid quantized measurement. */
+typedef struct {
+    uint64_t path_generation; /* Agent-local token, changes on invalidation. */
+    uint32_t rtt_ms;
+    uint32_t age_ms;
+} ice_path_rtt_t;
+
+/* Query on the ICE owner; internally serialized with progress. Returns
+ * 0 only for a fresh (<30 s) selected-path sample. -1 means unavailable,
+ * including before the first successful consent transaction, after path
+ * change/restart/disconnect/close, or when no local request is sent.
+ * On failure the output is untouched. No new network request is sent. */
+SALTSNET_ICE_C_API int ice_agent_get_selected_pair_rtt(
+    salts_ice_agent_t *agent, ice_path_rtt_t *out
+);
+
 /**
  * Get number of local candidates
  */

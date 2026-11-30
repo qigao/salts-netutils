@@ -71,6 +71,11 @@ struct salts_ice_agent_s {
   size_t consent_txn_next;
   uint64_t last_consent_response_ms;
   uint64_t next_consent_check_ms;
+  uint64_t selected_path_generation;
+  uint64_t path_rtt_sent_ms;
+  uint64_t path_rtt_sample_ms;
+  uint32_t path_rtt_ms;
+  int has_path_rtt;
   ice_triggered_check_t triggered_checks[ICE_MAX_CANDIDATE_PAIRS];
   int triggered_check_head;
   int triggered_check_count;
