@@ -471,7 +471,8 @@ static void handle_stun_request(salts_ice_agent_t *agent, const uint8_t *data, s
                                 uint16_t peer_port_override, ice_candidate_t *local_cand);
 static void handle_stun_response(salts_ice_agent_t *agent, const uint8_t *data, size_t len,
                                  const struct sockaddr *from, const char *peer_ip_override,
-                                 uint16_t peer_port_override);
+                                 uint16_t peer_port_override,
+                                 const ice_candidate_t *local_cand);
 static ice_candidate_pair_t *find_pair_by_addresses(salts_ice_agent_t *agent, const char *local_ip,
                                                      uint16_t local_port, const char *remote_ip,
                                                      uint16_t remote_port);
