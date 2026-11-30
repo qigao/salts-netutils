@@ -744,8 +744,10 @@ spec("ice") {
 
         selected_local_before = view->selected_pair->local;
         selected_remote_before = view->selected_pair->remote;
+        view->selected_path_generation = 7u;
 
         check_equal(ice_agent_add_remote_candidate(agent, higher_priority_candidate), 0);
+        check_equal(view->selected_path_generation, UINT64_C(7));
         check_equal(view->pair_count, 2);
         check_not_null(view->selected_pair);
         check_equal((const void *)view->selected_pair->local, (const void *)selected_local_before);
@@ -1166,6 +1168,7 @@ spec("ice") {
         ice_restart_options_t restart_options = ice_restart_options_default();
         uint64_t initial_consent_time;
         uint64_t consent_deadline;
+        ice_path_rtt_t sample = {0};
         char payload = 'x';
         static const char application_data[] = "probe";
 
@@ -1257,8 +1260,28 @@ spec("ice") {
         if (left_view->last_consent_response_ms > 100) {
             left_view->last_consent_response_ms -= 100;
         }
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
         initial_consent_time = left_view->last_consent_response_ms;
         left_view->next_consent_check_ms = monotonic_ms();
+        const size_t slot = left_view->consent_txn_next;
+        ice_agent_poll_selected_pair(left, 1);
+        check(left_view->consent_txn_sent_ms[slot] != 0);
+        const stun_transaction_id_t id = left_view->consent_txn_ids[slot];
+        stun_transaction_id_t wrong_id = id;
+        wrong_id.id[0] ^= 1u;
+        uint8_t response[STUN_MAX_MESSAGE_SIZE];
+        int response_len = stun_build_ice_response(response, &wrong_id, right_pwd,
+                                                    left_local.ip, left_local.port);
+        check(response_len > 0);
+        check_equal(ice_agent_send(right, response, (size_t)response_len), 0);
+        ice_agent_poll_selected_pair(left, 1);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
+        response_len = stun_build_ice_response(response, &id, "wrong-key",
+                                                left_local.ip, left_local.port);
+        check(response_len > 0);
+        check_equal(ice_agent_send(right, response, (size_t)response_len), 0);
+        ice_agent_poll_selected_pair(left, 1);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
         consent_deadline = monotonic_ms() + 1000;
         while (left_view->last_consent_response_ms <= initial_consent_time &&
                monotonic_ms() < consent_deadline) {
@@ -1266,7 +1289,26 @@ spec("ice") {
             ice_agent_poll_selected_pair(right, 1);
         }
         check(left_view->last_consent_response_ms > initial_consent_time);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), 0);
+        check(sample.path_generation != 0);
+        check(sample.rtt_ms < 1000u);
+        check(sample.age_ms < 1000u);
+        check_equal(left_view->consent_txn_sent_ms[slot], 0u);
+        const uint64_t generation = sample.path_generation;
+        const uint64_t sample_time = left_view->path_rtt_sample_ms;
+        response_len = stun_build_ice_response(response, &id, right_pwd,
+                                                left_local.ip, left_local.port);
+        check(response_len > 0);
+        check_equal(ice_agent_send(right, response, (size_t)response_len), 0);
+        ice_agent_poll_selected_pair(left, 1);
+        check_equal(left_view->path_rtt_sample_ms, sample_time);
 
+        /* Deterministically age the real sample rather than sleep 30 s. */
+        if (sample_time >= 30000u) {
+            left_view->path_rtt_sample_ms = sample_time - 30000u;
+            check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
+            left_view->path_rtt_sample_ms = sample_time;
+        }
         left_view->last_consent_response_ms = 0;
         consent_deadline = monotonic_ms() + 1000;
         while (ice_agent_get_state(left) != ICE_STATE_DISCONNECTED &&
@@ -1274,9 +1316,14 @@ spec("ice") {
             ice_agent_poll_selected_pair(left, 1);
         }
         check_equal(ice_agent_get_state(left), ICE_STATE_DISCONNECTED);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
+        check(left_view->selected_path_generation != generation);
         check_equal(ice_agent_send(left, &payload, sizeof(payload)), -2);
         check_equal(ice_agent_restart(left, &restart_options), 0);
         check_equal(ice_agent_get_state(left), ICE_STATE_NEW);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
+        ice_agent_close(left);
+        check_equal(ice_agent_get_selected_pair_rtt(left, &sample), -1);
 
         ice_agent_destroy(right);
         ice_agent_destroy(left);

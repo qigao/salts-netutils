@@ -340,6 +340,22 @@ static int ice_agent_is_closed(const salts_ice_agent_t *agent) {
   return 1;
 }
 
+/* The consent ring belongs to the logical selected path, not the
+ * position of that pair in the sorted checklist. */
+static void invalidate_selected_path(salts_ice_agent_t *agent) {
+  memset(agent->consent_txn_ids, 0, sizeof(agent->consent_txn_ids));
+  memset(agent->consent_txn_sent_ms, 0, sizeof(agent->consent_txn_sent_ms));
+  agent->consent_txn_next = 0;
+  agent->has_path_rtt = 0;
+  ++agent->selected_path_generation;
+}
+
+static void select_pair(salts_ice_agent_t *agent, ice_candidate_pair_t *pair) {
+  if (agent->selected_pair != pair)
+    invalidate_selected_path(agent);
+  agent->selected_pair = pair;
+}
+
 static void set_state(salts_ice_agent_t *agent, ice_state_t new_state) {
   if (!agent || (agent->state == ICE_STATE_CLOSED && new_state != ICE_STATE_CLOSED))
     return;
@@ -347,12 +363,14 @@ static void set_state(salts_ice_agent_t *agent, ice_state_t new_state) {
     ice_state_t old_state = agent->state;
     agent->state = new_state;
 
+    if ((old_state == ICE_STATE_CONNECTED || old_state == ICE_STATE_COMPLETED) &&
+        new_state != ICE_STATE_CONNECTED && new_state != ICE_STATE_COMPLETED)
+      invalidate_selected_path(agent);
+
     if ((new_state == ICE_STATE_CONNECTED || new_state == ICE_STATE_COMPLETED) &&
         old_state != ICE_STATE_CONNECTED && old_state != ICE_STATE_COMPLETED) {
       uint64_t now = monotonic_ms();
-      memset(agent->consent_txn_ids, 0, sizeof(agent->consent_txn_ids));
-      memset(agent->consent_txn_sent_ms, 0, sizeof(agent->consent_txn_sent_ms));
-      agent->consent_txn_next = 0;
+      invalidate_selected_path(agent);
       agent->last_consent_response_ms = now;
       agent->next_consent_check_ms = 0;
     }
@@ -1133,6 +1151,10 @@ int ice_agent_set_remote_credentials(salts_ice_agent_t *agent, const char *ufrag
     goto done;
   }
 
+  if (agent->remote_credentials_set &&
+      (strcmp(agent->remote_ufrag, ufrag) != 0 ||
+       strcmp(agent->remote_pwd, pwd) != 0))
+    invalidate_selected_path(agent);
   memcpy(agent->remote_ufrag, ufrag, ufrag_len + 1);
   memcpy(agent->remote_pwd, pwd, pwd_len + 1);
   agent->remote_credentials_set = 1;
@@ -1198,7 +1220,7 @@ int ice_agent_restart(salts_ice_agent_t *agent,
 
   agent->remote_candidate_count = 0;
   agent->pair_count = 0;
-  agent->selected_pair = NULL;
+  select_pair(agent, NULL);
   agent->current_check_pair = -1;
   agent->checks_in_progress = 0;
   agent->valid_pairs_count = 0;
@@ -1682,7 +1704,7 @@ static void handle_stun_request(salts_ice_agent_t *agent, const uint8_t *data, s
   if (pair->state == ICE_PAIR_STATE_SUCCEEDED) {
     if (use_candidate && agent->role == ICE_ROLE_CONTROLLED) {
       pair->nominated = 1;
-      agent->selected_pair = pair;
+      select_pair(agent, pair);
       set_state(agent, ICE_STATE_COMPLETED);
     }
     return;
@@ -1758,7 +1780,8 @@ static int find_consent_transaction(const salts_ice_agent_t *agent, const uint8_
 
 static void handle_stun_response(salts_ice_agent_t *agent, const uint8_t *data, size_t len,
                                  const struct sockaddr *from, const char *peer_ip_override,
-                                 uint16_t peer_port_override) {
+                                 uint16_t peer_port_override,
+                                 const ice_candidate_t *local_cand) {
   int consent_txn_index;
 
   if (!agent || !data || len < STUN_HEADER_SIZE || !stun_is_stun_message(data, len))
@@ -1766,17 +1789,32 @@ static void handle_stun_response(salts_ice_agent_t *agent, const uint8_t *data, 
 
   consent_txn_index = find_consent_transaction(agent, data);
   if (consent_txn_index >= 0) {
-    if (!stun_response_source_matches(agent->selected_pair, from, peer_ip_override,
+    if ((agent->state != ICE_STATE_CONNECTED && agent->state != ICE_STATE_COMPLETED) ||
+        !agent->selected_pair || agent->selected_pair->local != local_cand ||
+        !stun_response_source_matches(agent->selected_pair, from, peer_ip_override,
                                       peer_port_override))
       return;
-    if (stun_validate_message_integrity(data, len, agent->remote_pwd) != 0 ||
+    if (read_u16_be(data) != STUN_MSG_BINDING_RESPONSE ||
+        stun_validate_message_integrity(data, len, agent->remote_pwd) != 0 ||
         stun_get_error_code(data, len) != 0)
       return;
 
+    const uint64_t sent = agent->consent_txn_sent_ms[consent_txn_index];
+    const uint64_t received = monotonic_ms();
     memset(&agent->consent_txn_ids[consent_txn_index], 0,
            sizeof(agent->consent_txn_ids[consent_txn_index]));
     agent->consent_txn_sent_ms[consent_txn_index] = 0;
-    agent->last_consent_response_ms = monotonic_ms();
+    if (received < sent || received - sent >= ICE_CONSENT_EXPIRY_MS)
+      return;
+    agent->last_consent_response_ms = received;
+    /* A fresh consent transaction is sent once with a unique ID.
+     * Later arrival of an older request cannot replace a newer sample. */
+    if (!agent->has_path_rtt || sent > agent->path_rtt_sent_ms) {
+      agent->path_rtt_sent_ms = sent;
+      agent->path_rtt_sample_ms = received;
+      agent->path_rtt_ms = (uint32_t)(received - sent);
+      agent->has_path_rtt = 1;
+    }
     return;
   }
 
@@ -1859,7 +1897,7 @@ static void handle_stun_response(salts_ice_agent_t *agent, const uint8_t *data, 
     if ((agent->role == ICE_ROLE_CONTROLLING && agent->current_check_nominating) ||
         (agent->role == ICE_ROLE_CONTROLLED && agent->current_check_select_on_success)) {
       pair->nominated = 1;
-      agent->selected_pair = pair;
+      select_pair(agent, pair);
       set_state(agent, ICE_STATE_COMPLETED);
     }
   }
@@ -2030,18 +2068,25 @@ static void rebuild_candidate_pairs(salts_ice_agent_t *agent) {
                  (unsigned long long)pair->priority, (int)pair->state);
     }
 
-    if (selected_local && selected_remote) {
-      int selected_index = find_pair_index_by_candidates(agent, selected_local, selected_remote);
-      agent->selected_pair = selected_index >= 0 ? &agent->pairs[selected_index] : NULL;
+  }
+
+  /* Compaction can move/remove the path even without adding a pair. */
+  if (selected_local && selected_remote) {
+    int selected_index = find_pair_index_by_candidates(agent, selected_local, selected_remote);
+    if (selected_index >= 0)
+      agent->selected_pair = &agent->pairs[selected_index];
+    else {
+      invalidate_selected_path(agent);
+      agent->selected_pair = NULL;
     }
-    if (current_local && current_remote) {
-      int current_index = find_pair_index_by_candidates(agent, current_local, current_remote);
-      if (current_index >= 0) {
-        agent->current_check_pair = current_index;
-      } else {
-        agent->current_check_pair = -1;
-        agent->checks_in_progress = 0;
-      }
+  }
+  if (current_local && current_remote) {
+    int current_index = find_pair_index_by_candidates(agent, current_local, current_remote);
+    if (current_index >= 0) {
+      agent->current_check_pair = current_index;
+    } else {
+      agent->current_check_pair = -1;
+      agent->checks_in_progress = 0;
     }
   }
 }
@@ -2098,7 +2143,7 @@ static void service_udp_candidate_socket(salts_ice_agent_t *agent, ice_candidate
     if (stun_is_stun_message((const uint8_t *)data, data_len)) {
       uint16_t msg_type = read_u16_be((const uint8_t *)data);
       if (msg_type == STUN_MSG_BINDING_RESPONSE || msg_type == STUN_MSG_BINDING_ERROR_RESPONSE) {
-        handle_stun_response(agent, data, data_len, NULL, from_ip, from_port);
+        handle_stun_response(agent, data, data_len, NULL, from_ip, from_port, local_cand);
       } else if (msg_type == STUN_MSG_BINDING_REQUEST) {
         handle_stun_request(agent, data, data_len, NULL, from_ip, from_port, local_cand);
       }
@@ -2172,7 +2217,7 @@ static void service_turn_candidate_socket(salts_ice_agent_t *agent, ice_candidat
                (unsigned int)msg_type, peer_ip, (unsigned int)peer_port, local_cand->ip,
                (unsigned int)local_cand->port);
     if (msg_type == STUN_MSG_BINDING_RESPONSE || msg_type == STUN_MSG_BINDING_ERROR_RESPONSE) {
-      handle_stun_response(agent, payload, payload_len, NULL, peer_ip, peer_port);
+      handle_stun_response(agent, payload, payload_len, NULL, peer_ip, peer_port, local_cand);
     } else if (msg_type == STUN_MSG_BINDING_REQUEST) {
       handle_stun_request(agent, payload, payload_len, NULL, peer_ip, peer_port, local_cand);
     }
@@ -2242,6 +2287,7 @@ static int send_consent_check(salts_ice_agent_t *agent, uint64_t now) {
     return -1;
 
   ice_candidate_runtime_t *local_runtime = ice_candidate_runtime(agent, pair->local);
+  const uint64_t sent_ms = monotonic_ms();
   if (pair->local->type == ICE_CANDIDATE_TYPE_RELAY && local_runtime &&
       local_runtime->turn_client) {
     send_rc = turn_client_send(local_runtime->turn_client, pair->remote->ip,
@@ -2255,7 +2301,7 @@ static int send_consent_check(salts_ice_agent_t *agent, uint64_t now) {
   if (send_rc == 0) {
     size_t slot = agent->consent_txn_next;
     agent->consent_txn_ids[slot] = txn_id;
-    agent->consent_txn_sent_ms[slot] = now;
+    agent->consent_txn_sent_ms[slot] = sent_ms;
     agent->consent_txn_next = (slot + 1u) % ICE_CONSENT_TRANSACTION_CAPACITY;
   }
   agent->last_keepalive_ms = now;
@@ -2634,6 +2680,24 @@ int ice_agent_get_selected_pair(salts_ice_agent_t *agent, ice_candidate_t *local
     *remote_out = *agent->selected_pair->remote;
 
   return 0;
+}
+
+int ice_agent_get_selected_pair_rtt(salts_ice_agent_t *agent, ice_path_rtt_t *out) {
+  if (!agent || !out) return -1;
+  ice_agent_owner_enter(agent);
+  int rc = -1;
+  const uint64_t now = monotonic_ms();
+  if (!ice_agent_is_closed(agent) && agent->selected_pair &&
+      (agent->state == ICE_STATE_CONNECTED || agent->state == ICE_STATE_COMPLETED) &&
+      agent->has_path_rtt && now >= agent->path_rtt_sample_ms &&
+      now - agent->path_rtt_sample_ms < ICE_CONSENT_EXPIRY_MS) {
+    out->path_generation = agent->selected_path_generation;
+    out->rtt_ms = agent->path_rtt_ms;
+    out->age_ms = (uint32_t)(now - agent->path_rtt_sample_ms);
+    rc = 0;
+  }
+  ice_agent_owner_leave(agent);
+  return rc;
 }
 
 int ice_agent_get_local_candidate_count(salts_ice_agent_t *agent) {
