@@ -413,17 +413,31 @@ SALTSNET_ICE_C_API int ice_agent_add_remote_candidate(
 );
 
 /**
- * Admit a remote ICE fragment as one owner transaction. Optional ufrag/pwd
+ * Requested signaling role for remote ICE admission. KEEP preserves the
+ * configured and effective roles (including a role-conflict resolution).
+ */
+typedef enum {
+    ICE_ADMISSION_ROLE_KEEP = 0,
+    ICE_ADMISSION_ROLE_CONTROLLING,
+    ICE_ADMISSION_ROLE_CONTROLLED
+} ice_admission_role_t;
+
+/**
+ * Admit remote ICE parameters as one owner transaction. Optional ufrag/pwd
  * must be provided together. With restart=0 they establish or match the
  * current remote credentials; with restart=1 they replace the generation
  * and old candidate/checklist state, retaining local gathered transports.
+ * An explicit different signaling role is allowed before checks start or
+ * as part of a valid restart. Repeating the configured role preserves the
+ * effective role negotiated by ICE role-conflict handling. A role change
+ * during an existing active generation returns ICE_AGENT_ERROR_BUSY.
  * Parse and resolve the complete candidate batch, check explicit candidate
  * ufrag extensions against the admitted credentials, deduplicate and
  * validate capacity before modifying the agent. end_of_candidates marks
  * this generation complete. No connectivity checks are started by this API.
  *
  * Returns 0 on success, negative on error. Admission errors do not change
- * credentials, candidates, selected path or completion state. A concurrent
+ * role, credentials, candidates, selected path or completion state. A concurrent
  * terminal close is not rolled back. Untagged candidates are attributed to
  * the caller's admitted signaling generation; callers must enforce their
  * signaling generation/ETag before submission. Changed credentials without
@@ -432,7 +446,8 @@ SALTSNET_ICE_C_API int ice_agent_add_remote_candidate(
  */
 SALTSNET_ICE_C_API int ice_agent_apply_remote_ice(
     salts_ice_agent_t *agent, const char *ufrag, const char *pwd, int restart,
-    const char *const *candidates, size_t candidate_count, int end_of_candidates);
+    ice_admission_role_t role, const char *const *candidates,
+    size_t candidate_count, int end_of_candidates);
 
 /**
  * Signal end of remote candidates
