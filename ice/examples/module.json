@@ -18,9 +18,11 @@
       },
       "private": {
         "deps": ["SaltsICE", "salts_cnet", "saltsbase_core"],
-        "includeDirs": ["../src"],
-        "libs": ["ws2_32"]
-      }
+        "includeDirs": ["../src"]
+      },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ]
     }
   }
 }

@@ -17,7 +17,7 @@
   },
   "install": {
     "headers": [
-      { "from": "include/email/*.h", "to": "include/email" }
+      { "from": "include", "to": "include" }
     ]
   },
   "include": ["uri_parser/module.json", "mime_parser/module.json", "test/module.json", "examples/module.json"]

@@ -7,9 +7,9 @@
  * 2. Zflex: ldap.zflexsoftware.com:389
  */
 
-#include "ldap_client.h"
-#include "ldap_parser.h"
-#include "ldap_protocol.h"
+#include <ldap/ldap_client.h>
+#include <ldap/ldap_parser.h>
+#include <ldap/ldap_protocol.h>
 #include "tinytest.h"
 #include <stdio.h>
 #include <string.h>

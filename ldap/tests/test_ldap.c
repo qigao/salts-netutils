@@ -3,10 +3,10 @@
  * @brief LDAP Builder/Parser Unit Tests
  */
 
-#include "ldap_builder.h"
-#include "ldap_parser.h"
-#include "ldap_protocol.h"
-#include "ldap_types.h"
+#include <ldap/ldap_builder.h>
+#include <ldap/ldap_parser.h>
+#include <ldap/ldap_protocol.h>
+#include <ldap/ldap_types.h>
 #include "tinytest.h"
 #include <string.h>
 #include <stdio.h>

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tarfile
+import zipfile
 
 SOURCE = Path(__file__).resolve().parents[2]
 SELECTION = {
@@ -54,6 +55,31 @@ def release_asset(repository, version, destination, asset):
     path = destination / asset["name"]
     verify_digest(path, asset["digest"].removeprefix("sha256:"), asset["size"])
     return path
+
+
+def restore_slate(host, destination):
+    lock = json.loads(Path(__file__).with_name("slate.lock.json").read_text(encoding="utf-8"))
+    version = lock["version"]
+    repository = "qigao/slates-build"
+    archive_root = f"slate-{version}-{host}"
+    windows = host.startswith("windows-")
+    filename = f"{archive_root}.zip" if windows else f"{archive_root}.tar.gz"
+    archive = release_asset(repository, version, destination, {
+        "name": filename, **lock["assets"][host],
+    })
+    if windows:
+        with zipfile.ZipFile(archive) as payload:
+            payload.extractall(destination)
+    else:
+        with tarfile.open(archive) as payload:
+            payload.extractall(destination, filter="data")
+    root = destination / archive_root
+    executable = root / "bin" / ("slate.exe" if windows else "slate")
+    if not (root / "share/slates/ninja-rules.json").is_file():
+        raise ValueError(f"Slate templates are missing from {filename}")
+    if subprocess.check_output([executable, "--version"], text=True).strip() != f"slate {version}":
+        raise ValueError(f"Slate version differs from the pin: {filename}")
+    return root, {"version": version, "sha256": lock["assets"][host]["digest"].removeprefix("sha256:")}
 
 
 def restore_sdk(name, version_key, cmake_name, profile, destination, base):
@@ -124,12 +150,13 @@ def main():
     tool_suffix = ".exe" if args.host.startswith("windows-") else ""
     re2c = capture(*RESTORE, "locked", str(lock), "--destination", str(destination / "re2c"),
                    "--payload", f"tools/{args.host}", "--executable", f"bin/re2c{tool_suffix}")
-    environment["RE2C_ROOT"] = re2c["root"]
-    lemon = capture(*RESTORE, "locked", str(SOURCE / "cmake" / "lemon.lock.json"),
+    environment["SALTSNET_RE2C_ROOT"] = re2c["root"]
+    lemon = capture(*RESTORE, "locked", str(SOURCE / "slates" / "lemon.lock.json"),
                     "--destination", str(destination / "lemon"), "--payload", f"tools/{args.host}",
                     "--require", "share/lemon/lempar.c", "--require", "share/lemon/source.json",
                     "--executable", f"bin/lemon{tool_suffix}")
     environment["LEMON_ROOT"] = lemon["root"]
+    slate, slate_input = restore_slate(args.host, destination)
 
     provenance = destination / "inputs.json"
     provenance.write_text(json.dumps({
@@ -137,11 +164,14 @@ def main():
         "vcpkg_cache": {"version": environment["VCPKG_CACHE_VERSION"], "sha256": cache["sha256"]},
         "re2c": {"version": RE2C["source"]["version"], "sha256": re2c["sha256"]},
         "lemon": {"version": lemon["source"]["version"], "sha256": lemon["sha256"]},
+        "slate": slate_input,
     }, indent=2), encoding="utf-8")
     environment["SALTSNET_INPUTS"] = provenance.as_posix()
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as output:
         for key, value in environment.items():
             print(f"{key}={value}", file=output)
+    with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as output:
+        print((slate / "bin").as_posix(), file=output)
 
 
 if __name__ == "__main__":

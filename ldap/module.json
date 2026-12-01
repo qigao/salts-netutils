@@ -1,6 +1,7 @@
 {
   "name": "ldap_client",
   "kind": "shared",
+  "when": { "config": ["release", "debug", "benchmark"] },
   "sources": {
     "files": ["src/ldap_builder.c", "src/ldap_client.c", "src/ldap_parser.c"]
   },
@@ -9,13 +10,18 @@
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["salts_cnet", "saltsbase_asn1"],
-    "defines": { "SALTSNET_LDAP_C_API": "__declspec(dllexport)" }
+    "deps": ["salts_cnet", "saltsbase_asn1"]
   },
+  "variants": [
+    {
+      "when": { "os": "windows" },
+      "private": { "defines": { "SALTSNET_LDAP_C_API": "__declspec(dllexport)" } }
+    }
+  ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
     "headers": [
-      { "from": "include/*.h", "to": "include/ldap" }
+      { "from": "include", "to": "include" }
     ]
   },
   "include": ["tests/module.json"]

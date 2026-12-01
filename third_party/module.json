@@ -1,10 +1,37 @@
 {
   "targets": {
+    "llvm_mingw_cxx_runtime": {
+      "kind": "header_only",
+      "when": { "driver": "llvm-mingw" },
+      "testOnly": true,
+      "variants": [
+        {
+          "when": { "arch": "x64" },
+          "runtimeBins": [
+            "${envPath:LLVM_MINGW_ROOT}/x86_64-w64-mingw32/bin/libc++.dll",
+            "${envPath:LLVM_MINGW_ROOT}/x86_64-w64-mingw32/bin/libunwind.dll"
+          ]
+        },
+        {
+          "when": { "arch": "arm64" },
+          "runtimeBins": [
+            "${envPath:LLVM_MINGW_ROOT}/aarch64-w64-mingw32/bin/libc++.dll",
+            "${envPath:LLVM_MINGW_ROOT}/aarch64-w64-mingw32/bin/libunwind.dll"
+          ]
+        }
+      ]
+    },
     "saltsbase_core": {
       "kind": "prebuilt",
       "public": {
         "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"],
-        "defines": { "HAS_ZSTD": "1" }
+        "defines": {
+          "HAS_ZSTD": "1"
+        }
+      },
+      "install": {
+        "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/include", "to": "dependencies/salts-base/include" }],
+        "assets": [{ "from": "${envPath:SALTS_BASE_ROOT}/share/licenses", "to": "dependencies/salts-base/share/licenses" }]
       },
       "variants": [
         {
@@ -12,19 +39,67 @@
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/salts.lib"]
           },
-          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/bin/salts.dll"]
+          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/bin/salts.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/salts.lib", "to": "dependencies/salts-base/lib" }]
+          }
         },
         {
           "when": { "driver": "llvm-mingw" },
           "public": {
-            "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.dll.a", "pthread"]
+            "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.dll.a"]
           },
-          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/bin/libsalts.dll"]
+          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/bin/libsalts.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libsalts.dll.a", "to": "dependencies/salts-base/lib" }]
+          }
+        },
+        {
+          "when": { "os": ["linux", "android"] },
+          "public": {
+            "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.so"]
+          },
+          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.so"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libsalts.so", "to": "lib" }]
+          }
+        },
+        {
+          "when": { "os": "macos" },
+          "public": {
+            "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.dylib"]
+          },
+          "runtimeBins": ["${envPath:SALTS_BASE_ROOT}/lib/libsalts.dylib"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libsalts.dylib", "to": "lib" }]
+          }
+        },
+        {
+          "when": {
+            "driver": "llvm-mingw",
+            "os": "windows"
+          },
+          "public": {
+            "libs": ["pthread"]
+          }
+        },
+        {
+          "when": { "os": "linux" },
+          "public": {
+            "libs": ["pthread"]
+          }
+        },
+        {
+          "when": { "os": "android" },
+          "private": {
+            "linkFlags": ["-Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now"]
+          }
         }
       ]
     },
     "saltsbase_tinytest": {
       "kind": "prebuilt",
+      "testOnly": true,
       "public": {
         "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"]
       },
@@ -36,7 +111,7 @@
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsaltscore_tinytest.a"]
           }
@@ -46,20 +121,25 @@
     "saltsbase_asn1": {
       "kind": "prebuilt",
       "public": {
-        "deps": ["saltsbase_simd", "saltsbase_core"],
-        "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"]
+        "deps": ["saltsbase_simd", "saltsbase_core"]
       },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/asn1.lib"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/asn1.lib", "to": "dependencies/salts-base/lib" }]
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libasn1.a"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libasn1.a", "to": "dependencies/salts-base/lib" }]
           }
         }
       ]
@@ -67,19 +147,31 @@
     "saltsbase_simd": {
       "kind": "prebuilt",
       "public": {
-        "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"]
+        "deps": ["saltsbase_core"]
       },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/simd.lib"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/simd.lib", "to": "dependencies/salts-base/lib" }]
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libsimd.a"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libsimd.a", "to": "dependencies/salts-base/lib" }]
+          }
+        },
+        {
+          "when": { "os": ["linux", "android"] },
+          "private": {
+            "libs": ["m"]
           }
         }
       ]
@@ -87,21 +179,31 @@
     "saltsbase_native_io": {
       "kind": "prebuilt",
       "public": {
-        "deps": ["saltsbase_coroutine", "saltsbase_core"],
-        "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"],
-        "libs": ["ws2_32"]
+        "deps": ["saltsbase_core", "saltsbase_coroutine"]
       },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/native_io.lib"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/native_io.lib", "to": "dependencies/salts-base/lib" }]
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libnative_io.a"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libnative_io.a", "to": "dependencies/salts-base/lib" }]
+          }
+        },
+        {
+          "when": { "os": "windows" },
+          "public": {
+            "libs": ["ws2_32"]
           }
         }
       ]
@@ -109,20 +211,25 @@
     "saltsbase_coroutine": {
       "kind": "prebuilt",
       "public": {
-        "deps": ["saltsbase_core"],
-        "requiredIncludeDirs": ["${envPath:SALTS_BASE_ROOT}/include"]
+        "deps": ["saltsbase_core"]
       },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/coroutine.lib"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/coroutine.lib", "to": "dependencies/salts-base/lib" }]
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:SALTS_BASE_ROOT}/lib/libcoroutine.a"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_BASE_ROOT}/lib/libcoroutine.a", "to": "dependencies/salts-base/lib" }]
           }
         }
       ]
@@ -133,17 +240,26 @@
         "deps": ["saltsbase_core"],
         "requiredIncludeDirs": ["${envPath:CMETA_ROOT}/include"]
       },
+      "install": {
+        "headers": [{ "from": "${envPath:CMETA_ROOT}/include", "to": "dependencies/cmeta/include" }]
+      },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:CMETA_ROOT}/lib/cmeta_cmeta.lib"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:CMETA_ROOT}/lib/cmeta_cmeta.lib", "to": "dependencies/cmeta/lib" }]
           }
         },
         {
-          "when": { "driver": "llvm-mingw" },
+          "when": { "driver": ["llvm-mingw", "clang", "gcc"] },
           "public": {
             "libs": ["${envPath:CMETA_ROOT}/lib/libcmeta_cmeta.a"]
+          },
+          "install": {
+            "headers": [{ "from": "${envPath:CMETA_ROOT}/lib/libcmeta_cmeta.a", "to": "dependencies/cmeta/lib" }]
           }
         }
       ]
@@ -155,20 +271,50 @@
         "requiredIncludeDirs": ["${envPath:SALTS_CNET_ROOT}/include"]
       },
       "runtimeDeps": ["salts_crypto"],
+      "install": {
+        "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/include", "to": "dependencies/salts-cnet/include" }],
+        "assets": [{ "from": "${envPath:SALTS_CNET_ROOT}/share/licenses", "to": "dependencies/salts-cnet/share/licenses" }]
+      },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
             "libs": ["${envPath:SALTS_CNET_ROOT}/lib/cnet.lib"]
           },
-          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/cnet.dll"]
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/cnet.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/cnet.lib", "to": "dependencies/salts-cnet/lib" }]
+          }
         },
         {
           "when": { "driver": "llvm-mingw" },
           "public": {
             "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libcnet.dll.a"]
           },
-          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/cnet.dll"]
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/cnet.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libcnet.dll.a", "to": "dependencies/salts-cnet/lib" }]
+          }
+        },
+        {
+          "when": { "os": ["linux", "android"] },
+          "public": {
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libcnet.so"]
+          },
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/lib/libcnet.so"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libcnet.so", "to": "lib" }]
+          }
+        },
+        {
+          "when": { "os": "macos" },
+          "public": {
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libcnet.dylib"]
+          },
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/lib/libcnet.dylib"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libcnet.dylib", "to": "lib" }]
+          }
         }
       ]
     },
@@ -176,25 +322,59 @@
       "kind": "prebuilt",
       "public": {
         "deps": ["saltsbase_asn1"],
-        "requiredIncludeDirs": ["${envPath:SALTS_CNET_ROOT}/include"],
-        "libs": ["bcrypt", "ws2_32", "crypt32"]
+        "requiredIncludeDirs": ["${envPath:SALTS_CNET_ROOT}/include"]
       },
       "variants": [
         {
           "when": { "driver": "msvc" },
           "public": {
-            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/salts_crypto.lib"]
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/salts_crypto.lib", "bcrypt", "ws2_32", "crypt32"]
           },
-          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/salts_crypto.dll"]
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/salts_crypto.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/salts_crypto.lib", "to": "dependencies/salts-cnet/lib" }]
+          }
         },
         {
           "when": { "driver": "llvm-mingw" },
           "public": {
-            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dll.a"]
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dll.a", "bcrypt", "ws2_32", "crypt32"]
           },
-          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/salts_crypto.dll"]
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/bin/salts_crypto.dll"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dll.a", "to": "dependencies/salts-cnet/lib" }]
+          }
+        },
+        {
+          "when": { "os": ["linux", "android"] },
+          "public": {
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so"]
+          },
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so", "to": "lib" }]
+          }
+        },
+        {
+          "when": { "os": "macos" },
+          "public": {
+            "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dylib"]
+          },
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dylib"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.dylib", "to": "lib" }]
+          }
+        },
+        {
+          "when": { "os": ["linux", "android"] },
+          "private": {
+            "libs": ["m", "dl"]
+          }
         }
-      ]
+      ],
+      "install": {
+        "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/include", "to": "dependencies/salts-cnet/include" }]
+      }
     }
   }
 }

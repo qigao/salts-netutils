@@ -1,6 +1,15 @@
 {
   "tools": {
     "re2c": { "program": "${envPath:SALTSNET_RE2C_ROOT}/bin/re2c${host:exe}" },
-    "lemon": { "program": "${envPath:LEMON_ROOT}/bin/lemon${host:exe}" }
+    "lemon": { "program": "${envPath:LEMON_ROOT}/bin/lemon${host:exe}" },
+    "install-sdk": {
+      "program": "slate",
+      "description": "Install the SaltsNet SDK and MIB compiler",
+      "args": [
+        "install", "--components", "runtime,dev", "--targets",
+        "SaltsICE", "SaltsSNMP", "saltsnet_snmp_support", "mib_compiler",
+        "ldap_client", "SaltsEmail", "SaltsLB", "SaltsTCPProxy"
+      ]
+    }
   }
 }

@@ -284,10 +284,13 @@ typedef struct {
 
 ## Building
 
-```powershell
-cmake --preset win-release-user
-cmake --build --preset win-release-user --target SaltsEmail
-ctest --preset win-release-user -R "email|mime|uri_parser" --output-on-failure
+Use the SDK and host tool setup in [the repository guide](../README.md#build-with-slate).
+
+```sh
+slate build --preset release --target SaltsEmail
+slate test --preset tests --filter test_email_
+slate test --preset tests --filter test_mime_
+slate test --preset tests --filter test_uri_parser
 ```
 
 ## Dependencies

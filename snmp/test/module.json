@@ -29,9 +29,11 @@
       },
       "private": {
         "deps": ["SaltsSNMP", "saltsbase_core", "saltsbase_tinytest"],
-        "includeDirs": ["../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": {}
     },
     "test_snmp_v3": {
@@ -53,12 +55,7 @@
         "deps": ["SaltsSNMP"]
       },
       "variants": [
-        {
-          "when": { "driver": "msvc" },
-          "private": {
-            "flags": ["/Zc:preprocessor"]
-          }
-        }
+        { "when": { "driver": "llvm-mingw" }, "runtimeDeps": ["llvm_mingw_cxx_runtime"] }
       ],
       "test": {}
     }

@@ -3,7 +3,7 @@
  * @brief LDAP Message Parser - parses LDAP protocol responses from ASN.1 BER
  */
 
-#include "ldap_parser.h"
+#include <ldap/ldap_parser.h>
 #include <asn1_value.h>
 #include <limits.h>
 #include <stdlib.h>

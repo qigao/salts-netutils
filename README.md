@@ -35,17 +35,17 @@ SaltsNet is the **network extension layer**. It is intentionally separate from H
 
 ## Modules
 
-| CMake target | Responsibility |
+| Slate target | Responsibility |
 | --- | --- |
-| `SaltsNet::ICE` | STUN, TURN, and ICE |
-| `SaltsNet::SNMP` | SNMP client and protocol codec |
-| `SaltsNet::SNMPSupport` | MIB schema compilation, X.509 parsing, and crypto helpers |
-| `SaltsNet::LDAP` | LDAP client |
-| `SaltsNet::Email` | SMTP, POP3, and IMAP clients |
-| `SaltsNet::MimeParser` | MIME parsing |
-| `SaltsNet::UriParser` | URI parsing component |
-| `SaltsNet::LB` | CNet connection load balancing |
-| `SaltsNet::TCPProxy` | TCP/TLS proxying |
+| `SaltsICE` | STUN, TURN, and ICE |
+| `SaltsSNMP` | SNMP client and protocol codec |
+| `saltsnet_snmp_support` | MIB schema compilation, X.509 parsing, and crypto helpers |
+| `ldap_client` | LDAP client |
+| `SaltsEmail` | SMTP, POP3, and IMAP clients |
+| `mime_parser` | MIME parsing |
+| `uri_parser` | URI parsing component |
+| `SaltsLB` | CNet connection load balancing |
+| `SaltsTCPProxy` | TCP/TLS proxying |
 
 The URI parser is a concrete package component, but it is not a top-level ecosystem layer or architectural pillar.
 
@@ -57,7 +57,7 @@ Cryptographic and certificate support is recorded per protocol in the
 SNMP, LDAP, USM, and X.509 consume `Salts::ASN1` directly. SaltsNet no longer
 ships its former `asn1_value_t` tree, BER/DER scanner/encoder, compatibility
 headers, or `SaltsNet::Asn1Parser` target. The MIB grammar remains in
-`SaltsNet::SNMPSupport` because it parses ASN.1 schema text rather than BER/DER
+`saltsnet_snmp_support` because it parses ASN.1 schema text rather than BER/DER
 values. This keeps one bounded codec and one owned value-tree contract in the
 stack; downstream code that used the removed low-level SaltsNet API must link
 `Salts::ASN1` and use `salts_asn1_value` directly. Rollback requires pinning the
@@ -115,7 +115,7 @@ exercise their public lifecycles, including invalid Email authority rejection.
 ### Native SG TCP proxy
 
 [`salts_tcp_proxy_sg.h`](tproxy/include/salts_tcp_proxy_sg.h) adds opt-in
-1/2/4 Owner hosting to `SaltsNet::TCPProxy`. Existing `salts_tcp_proxy_*`
+1/2/4 Owner hosting to `SaltsTCPProxy`. Existing `salts_tcp_proxy_*`
 objects remain caller-thread-owned. The SG host owns one Salts
 `native_io_sharded` and one external CNet client/manager per Owner; it reuses
 the existing SOCKS5, HTTP CONNECT, authentication and forwarding implementation.
@@ -269,7 +269,7 @@ LB regression tests cover 1/2 Owner SESSION forwarding, 4 Owner REQUEST reuse
 with fragmented registration/responses, callback affinity/reentry, shared
 worker/frontend capacity, pinned-Owner rejection/reuse, initialization rollback,
 dual-listener cancellation and slow-registration/worker-disconnect isolation.
-The formal [`sg_pipeline_test.c`](tests/sg_pipeline_test.c) additionally drives
+The formal [`sg_pipeline_test.c`](tproxy/tests/sg_pipeline_test.c) additionally drives
 two independent two-Owner hosts in a SOCKS5 Proxy -> LB -> Worker chain. It
 checks healthy forwarding while another worker stalls then disconnects, distinct
 runtime Owner identities, no replay and exact terminal/context credit drain.
@@ -286,23 +286,15 @@ exchange and teardown are outside the timed block. Controller/fixture wake,
 SG dispatch/join and payload verification remain inside it. Every received
 payload is checked, and terminal credits must drain after the run.
 
-Run through CTest using the same restored SDK/cache environment as the native
-CI Release profile, with `QIGAO_SDK_RID`, target/host triplets and
-`VCPKG_CACHE_REPOSITORY_ROOT` set. Windows additionally uses `VsDevCmd.bat`
-and `QIGAO_VCPKG_ROOT`:
+Run the benchmark with the same SDKs and compiler as the native release tests.
 
-```powershell
-cmake --preset ci-win-benchmark-user
-cmake --build --preset ci-win-benchmark-user --parallel
-ctest --preset ci-win-benchmark-user -V
+```sh
+slate test --preset benchmark --label benchmark
 ```
 
-Linux/macOS use `ci-linux-benchmark-user` / `ci-macos-benchmark-user` with
-their existing native CI toolchain environment. These profiles select
-`BUILD_TESTING=OFF`, `BUILD_BENCHMARKS=ON` and a separate
-`build/ci-benchmark/<RID>` tree. Regular tests keep benchmarks disabled;
-CTest registers the benchmark under the `benchmark` label. No elapsed-time
-threshold gates correctness or ordinary CI.
+For Windows MSVC, use `msvc-benchmark`. The benchmark preset has its own build
+directory. Ordinary test runs omit the benchmark and CI imposes no timing
+threshold.
 
 Local result after sharing the SG host, 2026-10-10: AMD Ryzen 9 7940HX (16 cores / 32 logical
 processors), Windows 11 build 26200, MSVC 19.44.35217 Release
@@ -348,8 +340,7 @@ and SaltsUtils consumes that target. The floating restore policy above remains
 unchanged; historical benchmark results retain their actual SDK versions.
 macOS builds and installed SDK consumers use AppleClang, matching the rc.2
 SDK's native thread-local storage ABI; GCC's emulated TLS is incompatible with
-the published TinyTest runtime. Reconfigure an existing macOS CI build tree
-with `cmake --fresh --preset ci-macos-release-user` when changing compilers.
+the published TinyTest runtime.
 Earlier local Windows MSVC Release qualification of the rc.2 pair passed all 36 project
 CTests and both installed SDK C11/C++17 consumer tests. This verifies existing
 SaltsNet paths against rc.2; it does not qualify new UDP/WS protocol adapters.
@@ -507,142 +498,116 @@ passed after adding the public API and runtime exchange coverage.
 
 The breaking synchronous ownership fix passed local Windows MSVC Release:
 the nine ICE/STUN/TURN CTests, all 39 source CTests, and both installed C11/C++17
-consumers. The normal `win-release-user` graph also built all enabled examples,
-including the migrated `stun_discovery`. Reproduce with the configured SDK roots:
-`cmake --preset ci-win-release-user`, `cmake --build --preset ci-win-release-user`,
-`ctest --preset ci-win-release-user`, `cmake --build --preset install-ci-win-release-user`,
-then `pwsh -File cmake/ci/verify-installed-sdk.ps1` from the MSVC environment.
-
-## Build with the split SDKs
-
-Use [`.env.example`](.env.example) to select vcpkg-cache 0.1.8, SaltsBase
-0.1.10, CMeta 0.1.10, SaltsCNet 0.1.18 with the SNMPv3 crypto extensions,
-and SaltsUtils 0.1.8. These versions share the same Base SDK. The published
-SaltsCNet 0.1.18 release predates the SNMPv3 extensions. Build and install
-SaltsCNet with the extension patch, then set `SALTS_CNET_ROOT` to that install
-prefix. Its CMake package exposes `SaltsCNet_LEGACY_SNMP_CRYPTO`.
-
-The `native-release-user` preset uses LLVM-MinGW and the preinstalled
-`qigao-x64-windows-llvm-mingw` payload. The `msvc-release-user` preset uses
-MSVC and the `x64-windows` payload in an x64 `VsDevCmd.bat` environment.
-Select matching SDK roots in `.env` for each compiler. Set `RE2C_ROOT` and
-`LEMON_ROOT` to the host payload roots reported by the vcpkg-cache restores
-of `Qigao.Re2c.Binary` and `Qigao.Lemon.Binary`. CMake 3.27 or newer reads
-those paths from the parent environment. The ASN.1 parser uses Lemon and
-`share/lemon/lempar.c` from the same payload. An Android cross build uses
-the payload for the machine running CMake.
-
-Load `.env` from PowerShell and run the LLVM-MinGW presets:
-
-```powershell
-Get-Content -LiteralPath .env | ForEach-Object {
-  if ($_ -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-    [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
-  }
-}
-cmake --fresh --preset native-release-user
-cmake --build --preset native-release-user
-ctest --preset native-release-user
-cmake --build --preset install-native-release-user
-```
-
-The native build uses the shared SDKs in place. `install-native-release-user`
-writes to `build/native-release-user/stage`. Release qualification builds
-SaltsCNet from `SALTS_CNET_REF` and restores each profile's released SDKs and
-vcpkg payload. The release archives include the compatible SaltsCNet SDK in
-`dependencies/salts-cnet`.
-
-`BUILD_TESTING` controls all test targets, and `BUILD_EXAMPLES` controls all
-examples, including the email clients. Email and MIME test directories own their
-explicit test target names and sources. The old package consumer harness and
-the old unused benchmark switch were removed during migration; the current
-`BUILD_BENCHMARKS` option now controls the SG benchmark above. SDK installation
-is a normal build/install step. The C11 and C++17 consumers in
-`tests/installed_sdk` use `SALTSNET_ROOT` to import the staged package in a
-separate build tree.
-
-```powershell
-pwsh -File cmake/ci/verify-installed-sdk.ps1 -Preset native-release-user `
-  -SaltsNetRoot build/native-release-user/stage -TargetTriplet qigao-x64-windows-llvm-mingw
-```
-
-The dependency change moves low-level ASN.1, platform and crypto calls to the
-published split interfaces. The project retains its `SaltsNet::` CMake target
-names and C entry points. Rebuild clients together with the selected SDKs
-because public headers and binary imports use the split providers. To roll
-back, rebuild the previous SaltsNet revision against its matching SDKs.
-
-The [Android CI profiles](.github/workflows/native-sdk-release.yml) restore
-Lemon for the Linux host and verify ELF segment alignment after installation.
+consumers. The same build also compiled the examples, including `stun_discovery`.
 
 ## Build with Slate
 
-Slate 0.1.14 and Ninja provide a local Windows x64 build for the libraries,
-tools, examples, and formal tests. Use the matching preinstalled SDKs in
-[`.env.example`](.env.example), including the SaltsCNet build with SNMPv3
-crypto. Set `VCPKG_INSTALLED_DIR` to the restored vcpkg library tree. Set
-`SALTSNET_RE2C_ROOT` and `LEMON_ROOT` in the repository `.env` to the host payload roots
-reported by vcpkg-cache for `Qigao.Re2c.Binary` and `Qigao.Lemon.Binary`.
-Use the same re2c receipt root for CMake's `RE2C_ROOT`. Slate resolves Lemon
-and `lempar.c` from the same host payload.
-Existing process variables take precedence. The default `release`
-preset selects LLVM-MinGW. Use `msvc-release` with `VSDEVCMD_BAT` and an
-MSVC-matched set of SDK paths.
+Use [Slate 0.1.21](https://github.com/qigao/slates-build/releases/tag/v0.1.21)
+and Ninja 1.10 or newer. Keep Slate's `bin/` and `share/slates/` directories
+under the same prefix and put `bin/` on `PATH`. Copy
+[.env.example](.env.example) to `.env` and set the paths to the SDKs and the
+generator payloads. Slate reads declared variables from `.env`. Values
+exported by the parent process take precedence.
 
-```powershell
-slate doctor --preset release
-slate build --preset release
-slate build --preset debug
+```sh
+slate doctor --preset tests
+slate build --preset tests
 slate test --preset tests --list
 slate test --preset tests
-slate test --preset benchmark --label benchmark
+slate exec install-sdk -- --preset release --prefix out/saltsnet-sdk
 ```
 
-Use `debug-tests` for debug test runs and `msvc-benchmark` for the MSVC
-benchmark. `slate build --preset tests` builds the LDAP integration
-executable for manual runs against a configured server.
-Slate stages the runtime DLLs next to the binaries under `out/`. The following
-command stages the public libraries, headers, and MIB compiler in
-`out/install-release/stage`.
+| Configuration | Slate selection |
+| --- | --- |
+| Windows LLVM-MinGW | `--preset tests --compiler llvm-mingw` |
+| Windows x64 MSVC | `--preset msvc-tests --compiler msvc` with `VSDEVCMD_BAT` |
+| Linux x64 or ARM64 | `--preset tests --compiler clang` |
+| macOS ARM64 | `--preset tests --compiler clang` with `llvm-ar` on `PATH` |
+| Android ARM64 or x64, API 26 | `--preset android-release --platform android-arm64` or `--platform android-x64` |
+
+Use `release` or `msvc-release` for a build with examples and without test
+targets, `debug-tests` for debug tests, and `linux-asan-ubsan` or `linux-tsan`
+for Linux Clang sanitizer builds. The LDAP integration executable is built with
+the tests and can be run explicitly against a configured server with
+`slate run --preset tests --target test_ldap_integration`.
+
+For Android, set `ANDROID_NDK_LLVM_ROOT` to the NDK's prebuilt LLVM directory
+for the machine running Slate. Use the matching Android SDK roots and vcpkg
+triplet. [CI](.github/workflows/native-sdk-release.yml) checks ELF LOAD
+alignment in both installed Android SDKs. Running target tests requires an
+Android device or emulator.
+
+### Upstream dependency versions
+
+[.env.example](.env.example) selects vcpkg-cache 0.1.8, SaltsBase 0.1.10,
+CMeta 0.1.10, SaltsUtils 0.1.8 and a SaltsCNet 0.1.18 revision that provides
+the SNMPv3 legacy crypto APIs. Use SDKs built for the selected platform and
+compiler. The SaltsCNet release archive predates those APIs, so the
+[CI workflow](.github/workflows/native-build.yml) builds the pinned upstream
+revision using its own build presets. Set `SALTS_CNET_ROOT` to that install
+prefix and `VCPKG_INSTALLED_DIR` to the restored vcpkg root.
+
+Set `SALTSNET_RE2C_ROOT` and `LEMON_ROOT` from the vcpkg-cache receipts for
+`Qigao.Re2c.Binary` and `Qigao.Lemon.Binary`. Both executables run on the
+build host. Lemon also reads `share/lemon/lempar.c` from its payload. If the
+compiler, target SDK or triplet changes, use a new build directory and
+validate with the full Slate build and test graph.
+
+For a local Lemon restore, use the checked-out vcpkg-cache release and the
+same [Lemon lock](slates/lemon.lock.json) as CI. On Windows x64, run the
+following with GitHub Packages read access.
 
 ```powershell
-slate install --preset release --build-dir out/install-release --components runtime,dev `
-  --targets SaltsICE SaltsSNMP saltsnet_snmp_support mib_compiler ldap_client SaltsEmail SaltsLB SaltsTCPProxy
+python "$env:VCPKG_CACHE_REPOSITORY_ROOT/scripts/restore-native-dependency.py" locked `
+  slates/lemon.lock.json --destination build/upstream/lemon-windows-x64-1.0.0 `
+  --payload tools/windows-x64 --require share/lemon/lempar.c `
+  --require share/lemon/source.json --executable bin/lemon.exe
 ```
 
-The layout follows `http-services`. `slates/` holds platform and host tool
-definitions, `third_party/module.json` describes the preinstalled SDKs, and
-each module owns its build and test targets. The manifests record re2c and
-Lemon inputs and outputs so Ninja can rebuild generated files. Slate uses its
-built-in naming for Windows DLLs and the existing public export annotations.
-Maintain source, dependency, and test changes in both build descriptions.
-Use the CMake presets for CI, the CMake package export, SDK releases, and all other
-platforms. To switch a local build back to CMake, use the original preset
-and its separate `build/` tree.
+### Check the installed SDK
 
-## Using SaltsNet from CMake
+The existing C11 and C++17 SDK tests run through the root Slate project.
+Set `SALTSNET_ROOT` to the installed prefix before running them.
 
-SaltsNet's package config reads `SALTS_BASE_ROOT`, `CMETA_ROOT`,
-`SALTS_CNET_ROOT` and `SALTS_UTILS_ROOT` from the same loaded environment.
-Consumers link the SaltsNet component targets they use.
-
-```cmake
-find_package(SaltsNet CONFIG REQUIRED)
-
-add_executable(net_tool main.c)
-target_link_libraries(net_tool PRIVATE
-  SaltsNet::TCPProxy
-  SaltsNet::SNMP)
+```sh
+slate test --preset sdk-tests --targets installed_saltsnet_c11 installed_saltsnet_cpp17
 ```
 
-When configuring a consumer, add the SaltsNet install prefix to
-`CMAKE_PREFIX_PATH` and keep the SDK paths loaded for the matching compiler.
+Use `msvc-sdk-tests` for an MSVC SDK. Use the same platform and compiler as
+the install. The test targets load the stage's package manifests and run
+against the staged shared libraries.
 
-```powershell
-cmake -S . -B build `
-  -DCMAKE_PREFIX_PATH='C:/projects/cpp/external/pkgs/saltsnet/release'
-cmake --build build
+## Use the installed SDK
+
+The installation contains `share/slate/<target>/pkg.json` and
+`lib/pkgconfig/<target>.pc` files. Keep the install tree together when moving
+it. SaltsNet libraries use the target names in the [module table](#modules).
+The SDK carries the headers, link libraries and runtime dependencies it needs.
+
+Add the installed package manifests to `libraries` in your project's `slate.json`.
+
+```json
+{
+  "env": ["SALTSNET_ROOT"],
+  "libraries": [
+    "${envPath:SALTSNET_ROOT}/share/slate/SaltsTCPProxy/pkg.json",
+    "${envPath:SALTSNET_ROOT}/share/slate/SaltsSNMP/pkg.json"
+  ]
+}
 ```
+
+Add `SaltsTCPProxy` and `SaltsSNMP` to the consumer target's `private.deps`
+or `public.deps` as appropriate. A consumer that calls CNet directly can also
+import `share/slate/salts_cnet/pkg.json`.
+
+### Migration from the CMake SDK
+
+The module manifests now drive builds, tests and releases from one graph.
+The SDK uses Slate and pkg-config metadata in place of the old
+`SaltsNet::` CMake package. Windows DLL basenames and Android library names
+follow the previous SDK. Linux and macOS consumers should relink against the
+Slate SDK's shared library names. To roll back the build, use the previous
+SaltsNet revision together with the SDK versions pinned in that revision.
 
 ## Migration from TurboNet / CoroNet
 
@@ -650,7 +615,7 @@ The repository no longer provides CoroNet or `TurboNet::*` compatibility aliases
 
 Migration rules:
 
-- replace `TurboNet::*` link targets with the corresponding `SaltsNet::*` targets;
+- replace `TurboNet::*` link targets with the corresponding Slate targets from the module table;
 - move CoroNet socket/context/coroutine use to Salts CNet's explicit client/listener/session handles and `cnet_poll()`;
 - keep one runtime owner;
 - preserve CNet's bounded admission, cancellation, drain, and shutdown semantics;
@@ -673,28 +638,7 @@ There is no silent fallback to the old naming or runtime model. Residual legacy 
 **Salts provides the network/runtime semantics. SaltsNet turns them into reusable protocol tools.**
 
 
-Release notes and SDK profiles are documented in [0.1.0](docs/releases/0.1.0.md).
-After merging, dispatch the native SDK workflow with `prepare_release=true`
-on the exact merged commit to build the candidate without publication.
-A separately authorized RC publication consumes
-that successful run via `publish_from_run` on the matching immutable tag; it
-does not rebuild the package. RC branches/tags do not publish automatically.
-
-For local CLI restore, check out the exact pinned `qigao/vcpkg-cache` commit into
-`build/vcpkg-cache-contract`, install Python 3.12 and `curl`, provide
-`GITHUB_TOKEN` with `read:packages`, and establish the platform-specific
-`RE2C_ROOT` and `RE2C_PACKAGE_VERSION` from its curl-based re2c setup.
-For Lemon, use the same restore command as CI with the
-[`cmake/lemon.lock.json`](cmake/lemon.lock.json) package pin. For example,
-restore the Windows x64 host payload from PowerShell.
-
-```powershell
-python "$env:VCPKG_CACHE_REPOSITORY_ROOT/scripts/restore-native-dependency.py" locked `
-  cmake/lemon.lock.json --destination build/upstream/lemon-windows-x64-1.0.0 `
-  --payload tools/windows-x64 --require share/lemon/lempar.c `
-  --require share/lemon/source.json --executable bin/lemon.exe
-```
-
-Set `LEMON_ROOT` to the `root` from the restore receipt. The native SDK
-workflow restores the pinned package for each runner and records its version
-and digest in the installed SDK manifest.
+The [0.1.0 release notes](docs/releases/0.1.0.md) describe the previous SDK.
+The [native SDK workflow](.github/workflows/native-sdk-release.yml) stages
+archives and records the profile, source revision and pinned inputs in each
+`saltsnet-sdk-manifest.json`.

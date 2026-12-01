@@ -13,11 +13,8 @@
     ]
   },
   "public": {
-    "deps": ["saltsbase_core"],
+    "deps": ["uri_parser", "saltsbase_core"],
     "includeDirs": ["include"]
-  },
-  "private": {
-    "deps": ["uri_parser"]
   },
   "install": {
     "headers": [

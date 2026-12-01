@@ -1,4 +1,7 @@
 build/
+out/
+.env
+.codegraph/
 .git/
 .vs/
 .vscode/
