@@ -672,11 +672,11 @@ There is no silent fallback to the old naming or runtime model. Residual legacy 
 
 Release notes and SDK profiles are documented in [0.1.0](docs/releases/0.1.0.md).
 After merging, the master push qualifies the native SDK without publication.
-To publish SaltsNetUtils 0.1.5, explicitly dispatch
+To publish SaltsNetUtils 0.1.6, explicitly dispatch
 [`native-sdk-release.yml`](.github/workflows/native-sdk-release.yml) on `master`
 with `publish_release=true`. That run qualifies all seven profiles, assembles
 and verifies the immutable release inputs, and publishes the exact checked-out
-source and archives under `v0.1.5`. Ordinary PR and push runs never publish.
+source and archives under `v0.1.6`. Ordinary PR and push runs never publish.
 
 For local CLI restore, check out the exact pinned `qigao/vcpkg-cache` commit into
 `build/vcpkg-cache-contract`, install Python 3.12 and `curl`, provide
