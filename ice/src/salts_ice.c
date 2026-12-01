@@ -949,6 +949,12 @@ ice_config_t ice_default_config(void) {
   return config;
 }
 
+/* Called only by the serialized owner, once all fallible work is done. */
+static void commit_ice_role(salts_ice_agent_t *agent, int is_controlling) {
+  agent->config.is_controlling = is_controlling;
+  agent->role = is_controlling ? ICE_ROLE_CONTROLLING : ICE_ROLE_CONTROLLED;
+}
+
 int ice_agent_set_role(salts_ice_agent_t *agent, int is_controlling) {
   int rc = 0;
 
@@ -964,8 +970,7 @@ int ice_agent_set_role(salts_ice_agent_t *agent, int is_controlling) {
     goto done;
   }
 
-  agent->config.is_controlling = is_controlling ? 1 : 0;
-  agent->role = is_controlling ? ICE_ROLE_CONTROLLING : ICE_ROLE_CONTROLLED;
+  commit_ice_role(agent, is_controlling ? 1 : 0);
 
 done:
   ice_agent_owner_leave(agent);
@@ -1346,7 +1351,7 @@ int ice_agent_gather_candidates(salts_ice_agent_t *agent) {
 }
 
 int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
-    const char *ufrag, const char *pwd, int restart,
+    const char *ufrag, const char *pwd, int restart, ice_admission_role_t role,
     const char *const *candidates, size_t candidate_count, int end_of_candidates) {
   /* Stage only unique new candidates, preserving the addresses of the
    * existing candidate slots and selected pair on append. DNS resolution,
@@ -1356,6 +1361,9 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
   int rc = 0;
   if (!agent || (ufrag == NULL) != (pwd == NULL) ||
       (restart != 0 && restart != 1) ||
+      (role != ICE_ADMISSION_ROLE_KEEP &&
+       role != ICE_ADMISSION_ROLE_CONTROLLING &&
+       role != ICE_ADMISSION_ROLE_CONTROLLED) ||
       (end_of_candidates != 0 && end_of_candidates != 1) ||
       (restart && !ufrag) || (candidate_count && !candidates))
     return -1;
@@ -1364,6 +1372,18 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
   ice_agent_owner_enter(agent);
   if (ice_agent_is_closed(agent)) {
     rc = ICE_AGENT_ERROR_CLOSED;
+    goto done;
+  }
+  /* Compare the requested signaling role to the configured role rather
+   * than the effective role, which may have changed in STUN conflict
+   * resolution. Repeating a signaling role must not undo that resolution. */
+  const int is_controlling = role == ICE_ADMISSION_ROLE_CONTROLLING;
+  const int change_role = role != ICE_ADMISSION_ROLE_KEEP &&
+      is_controlling != (agent->config.is_controlling != 0);
+  if (change_role && !restart &&
+      ((agent->state != ICE_STATE_NEW && agent->state != ICE_STATE_GATHERING) ||
+       agent->checks_in_progress)) {
+    rc = ICE_AGENT_ERROR_BUSY;
     goto done;
   }
   if (ufrag && !remote_credentials_valid(agent, ufrag, pwd)) {
@@ -1421,6 +1441,7 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
     rc = reset_ice_generation(agent);
     if (rc != 0) goto done;
   }
+  if (change_role) commit_ice_role(agent, is_controlling);
   if (ufrag) store_remote_credentials(agent, ufrag, pwd);
   if (staged_count)
     memcpy(&agent->remote_candidates[retained], staged,
@@ -1428,8 +1449,8 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
   agent->remote_candidate_count = retained + staged_count;
   if (end_of_candidates) agent->remote_candidates_complete = 1;
 
-  /* No application callback sees the new ICE generation until both
-   * credentials and candidates are installed. Close is terminal. */
+  /* No application callback sees the new ICE generation until role,
+   * credentials, candidates and completion are installed. Close is terminal. */
   if (restart)
     set_state(agent, ICE_STATE_NEW);
   else if (candidate_count && agent->state == ICE_STATE_CONNECTING)
@@ -1442,7 +1463,8 @@ done:
 
 int ice_agent_add_remote_candidate(salts_ice_agent_t *agent, const char *candidate_str) {
   if (!candidate_str) return -1;
-  return ice_agent_apply_remote_ice(agent, NULL, NULL, 0, &candidate_str, 1u, 0);
+  return ice_agent_apply_remote_ice(agent, NULL, NULL, 0,
+      ICE_ADMISSION_ROLE_KEEP, &candidate_str, 1u, 0);
 }
 
 void ice_agent_end_of_candidates(salts_ice_agent_t *agent) {

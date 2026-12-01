@@ -104,6 +104,28 @@ static void on_lifecycle_state_change(salts_ice_agent_t *agent, ice_state_t old_
     }
 }
 
+typedef struct {
+    int restart_count;
+    ice_role_t role;
+    int configured_controlling;
+    char remote_ufrag[32];
+    int candidates;
+    int complete;
+} ice_admission_observer_t;
+
+static void on_admission_state_change(salts_ice_agent_t *agent,
+    ice_state_t old_state, ice_state_t new_state, void *user_data) {
+    (void)old_state;
+    if (new_state != ICE_STATE_NEW) return;
+    ice_admission_observer_t *observer = user_data;
+    observer->restart_count++;
+    observer->role = agent->role;
+    observer->configured_controlling = agent->config.is_controlling;
+    memcpy(observer->remote_ufrag, agent->remote_ufrag, sizeof(observer->remote_ufrag));
+    observer->candidates = agent->remote_candidate_count;
+    observer->complete = agent->remote_candidates_complete;
+}
+
 static void init_local_host_candidate(ice_candidate_t *candidate,
                                       ice_candidate_runtime_t *runtime,
                                       const char *ip, uint16_t port,
@@ -677,7 +699,7 @@ spec("ice") {
   }
 
   describe("Remote Candidates") {
-    it("commits credentials and candidate batches together and isolates explicit old generations") {
+    it("commits role, credentials and candidate batches together and isolates explicit old generations") {
         ice_config_t config = ice_default_config();
         salts_ice_agent_t *agent = ice_agent_create(&config);
         check_not_null(agent);
@@ -697,8 +719,22 @@ spec("ice") {
             "candidate:duplicate 1 UDP 1 192.0.2.20 40001 typ host ufrag second",
             "candidate:3 1 UDP 2130706431 192.0.2.30 40002 typ host ufrag second"
         };
+        ice_admission_observer_t observer = {0};
+        ice_callbacks_t callbacks = {
+            .on_state_change = on_admission_state_change, .user_data = &observer
+        };
+        ice_agent_set_callbacks(agent, &callbacks);
         check_equal(ice_agent_apply_remote_ice(agent, "first", "first-password",
-            0, old, 1u, 1), 0);
+            0, ICE_ADMISSION_ROLE_CONTROLLED, bad_batch, 2u, 1), ICE_AGENT_ERROR_GENERATION);
+        check_equal(agent->role, ICE_ROLE_CONTROLLING);
+        check_equal(agent->config.is_controlling, 1);
+        check_equal(agent->remote_credentials_set, 0);
+        check_equal(agent->remote_candidate_count, 0);
+        check_equal(agent->remote_candidates_complete, 0);
+        check_equal(ice_agent_apply_remote_ice(agent, "first", "first-password",
+            0, ICE_ADMISSION_ROLE_CONTROLLED, old, 1u, 1), 0);
+        check_equal(agent->role, ICE_ROLE_CONTROLLED);
+        check_equal(agent->config.is_controlling, 0);
         check_equal(agent->remote_candidate_count, 1);
         check_equal(agent->remote_candidates_complete, 1);
         agent->gathering_state = ICE_GATHERING_COMPLETE;
@@ -711,13 +747,29 @@ spec("ice") {
         ice_agent_get_local_credentials(agent, old_ufrag, sizeof(old_ufrag),
             old_pwd, sizeof(old_pwd));
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
-            1, bad_batch, 2u, 0), -3);
+            1, ICE_ADMISSION_ROLE_CONTROLLING, bad_batch, 2u, 0), -3);
         check_equal(ice_agent_apply_remote_ice(agent, "invalid ufrag", "second-password",
-            1, NULL, 0u, 0), -2);
+            1, ICE_ADMISSION_ROLE_CONTROLLING, NULL, 0u, 0), -2);
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
-            1, wrong_generation, 1u, 0), ICE_AGENT_ERROR_GENERATION);
+            1, ICE_ADMISSION_ROLE_CONTROLLING, wrong_generation, 1u, 0),
+            ICE_AGENT_ERROR_GENERATION);
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
-            0, new_batch, 3u, 0), ICE_AGENT_ERROR_GENERATION);
+            0, ICE_ADMISSION_ROLE_KEEP, new_batch, 3u, 0), ICE_AGENT_ERROR_GENERATION);
+        check_equal(ice_agent_apply_remote_ice(agent, "first", "first-password",
+            0, ICE_ADMISSION_ROLE_CONTROLLING, old, 1u, 1), ICE_AGENT_ERROR_BUSY);
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            1, (ice_admission_role_t)99, new_batch, 3u, 1), -1);
+        check_equal(agent->role, ICE_ROLE_CONTROLLED);
+        check_equal(agent->config.is_controlling, 0);
+        check_equal(observer.restart_count, 0);
+        agent->state = ICE_STATE_CONNECTING;
+        agent->checks_in_progress = 1;
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            1, ICE_ADMISSION_ROLE_CONTROLLING, new_batch, 3u, 1), ICE_AGENT_ERROR_BUSY);
+        check_equal(agent->role, ICE_ROLE_CONTROLLED);
+        check_equal(agent->config.is_controlling, 0);
+        agent->state = ICE_STATE_COMPLETED;
+        agent->checks_in_progress = 0;
         ice_agent_get_local_credentials(agent, new_ufrag, sizeof(new_ufrag),
             new_pwd, sizeof(new_pwd));
         check_equal(old_ufrag, new_ufrag);
@@ -730,7 +782,15 @@ spec("ice") {
         check_true(agent->selected_pair == &agent->pairs[0]);
 
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
-            1, new_batch, 3u, 1), 0);
+            1, ICE_ADMISSION_ROLE_CONTROLLING, new_batch, 3u, 1), 0);
+        check_equal(agent->role, ICE_ROLE_CONTROLLING);
+        check_equal(agent->config.is_controlling, 1);
+        check_equal(observer.restart_count, 1);
+        check_equal(observer.role, ICE_ROLE_CONTROLLING);
+        check_equal(observer.configured_controlling, 1);
+        check_equal(observer.remote_ufrag, "second");
+        check_equal(observer.candidates, 2);
+        check_equal(observer.complete, 1);
         check_equal(agent->remote_ufrag, "second");
         check_equal(agent->remote_candidate_count, 2);
         check_equal(agent->remote_candidates[0].port, 40001u);
@@ -742,6 +802,14 @@ spec("ice") {
         check_equal(ice_agent_add_remote_candidate(agent, old[0]),
             ICE_AGENT_ERROR_GENERATION);
         check_equal(agent->remote_candidate_count, 2);
+
+        /* Model the effective role after a STUN conflict was resolved.
+         * Repeating the configured signaling role must not change it. */
+        agent->role = ICE_ROLE_CONTROLLED;
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            0, ICE_ADMISSION_ROLE_CONTROLLING, NULL, 0u, 0), 0);
+        check_equal(agent->role, ICE_ROLE_CONTROLLED);
+        check_equal(agent->config.is_controlling, 1);
 
         /* Capacity is evaluated for the complete distinct append, not
          * spent by early candidates. A duplicate at capacity is free. */
@@ -758,7 +826,9 @@ spec("ice") {
             "candidate:5 1 UDP 1 192.0.2.50 40004 typ host"
         };
         check_equal(ice_agent_apply_remote_ice(agent, NULL, NULL,
-            0, overflow, 2u, 0), -2);
+            0, ICE_ADMISSION_ROLE_CONTROLLED, overflow, 2u, 0), -2);
+        check_equal(agent->config.is_controlling, 1);
+        check_equal(agent->role, ICE_ROLE_CONTROLLED);
         check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES - 1);
         check_equal(ice_agent_add_remote_candidate(agent, overflow[0]), 0);
         check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES);
