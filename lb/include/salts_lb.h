@@ -80,7 +80,10 @@ SALTSNET_LB_C_API int salts_lb_worker_port(const salts_lb_t *lb, uint16_t *out_p
  */
 SALTSNET_LB_C_API int salts_lb_poll(salts_lb_t *lb, uint32_t timeout_ms, size_t *out_events);
 
-/** Close listener admission and drain every CNet connection. Idempotent outside callbacks. */
+/** Close listener admission and drain every CNet connection. Once stop
+ * begins, queued native completions only settle ownership; they do not
+ * invoke route/filter/frame callbacks or admit further protocol work.
+ * Idempotent outside callbacks. */
 SALTSNET_LB_C_API int salts_lb_stop(salts_lb_t *lb);
 
 /** Requires a completed stop. Returns an error instead of leaking partial ownership. */
