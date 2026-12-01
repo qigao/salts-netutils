@@ -270,7 +270,6 @@
         "deps": ["saltsbase_native_io"],
         "requiredIncludeDirs": ["${envPath:SALTS_CNET_ROOT}/include"]
       },
-      "runtimeDeps": ["salts_crypto"],
       "install": {
         "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/include", "to": "dependencies/salts-cnet/include" }],
         "assets": [{ "from": "${envPath:SALTS_CNET_ROOT}/share/licenses", "to": "dependencies/salts-cnet/share/licenses" }]
@@ -315,6 +314,14 @@
           "install": {
             "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libcnet.dylib", "to": "lib" }]
           }
+        },
+        {
+          "when": { "os": "linux" },
+          "private": { "deps": ["salts_crypto"] }
+        },
+        {
+          "when": { "os": ["windows", "macos", "android"] },
+          "runtimeDeps": ["salts_crypto"]
         }
       ]
     },
@@ -346,7 +353,21 @@
           }
         },
         {
-          "when": { "os": ["linux", "android"] },
+          "when": { "os": "linux" },
+          "public": {
+            "libs": [
+              "-Wl,--push-state,--no-as-needed",
+              "${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so",
+              "-Wl,--pop-state"
+            ]
+          },
+          "runtimeBins": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so"],
+          "install": {
+            "headers": [{ "from": "${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so", "to": "lib" }]
+          }
+        },
+        {
+          "when": { "os": "android" },
           "public": {
             "libs": ["${envPath:SALTS_CNET_ROOT}/lib/libsalts_crypto.so"]
           },
