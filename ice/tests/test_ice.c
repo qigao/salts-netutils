@@ -572,6 +572,35 @@ spec("ice") {
         check_equal(candidate.port, 54321);
     }
 
+    it("rejects malformed or overflowing candidate fields without publishing partial output") {
+        const char *invalid[] = {
+            "candidate:1",
+            "candidate:1 0 UDP 1 192.0.2.1 40000 typ host",
+            "candidate:1 257 UDP 1 192.0.2.1 40000 typ host",
+            "candidate:1 1 UDPjunk 1 192.0.2.1 40000 typ host",
+            "candidate:1 1 UDP 4294967296 192.0.2.1 40000 typ host",
+            "candidate:1 1 UDP 1 192.0.2.999 40000 typ host",
+            "candidate:1 1 UDP 1 192.0.2.1 65536 typ host",
+            "candidate:1 1 UDP 1 192.0.2.1 -1 typ host",
+            "candidate:1 1 UDP 1 192.0.2.1 40000 ty host",
+            "candidate:1 1 UDP 1 192.0.2.1 40000 typ hostjunk",
+            "candidate:1 1 UDP 1 192.0.2.1 40000 typ host raddr 192.0.2.2",
+            "candidate:1 1 UDP 1 192.0.2.1 40000 typ host ufrag",
+            "candidate:1 1 UDP 1 192.0.2.1 40000 typ host ufrag first ufrag second"
+        };
+        ice_candidate_t candidate = {0};
+        candidate.port = 12345u;
+        for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+            check_equal(ice_candidate_parse(invalid[i], &candidate), -1);
+            check_equal(candidate.port, 12345u);
+        }
+        check_equal(ice_candidate_parse(
+            "candidate:3 1 udp 16777215 2001:db8::1 9999 typ relay raddr :: rport 0 "
+            "generation 0 ufrag fresh network-id 1", &candidate), 0);
+        check_equal(candidate.ip, "2001:db8::1");
+        check_equal(candidate.related_port, 0u);
+    }
+
     it("should return error for invalid parsing parameters") {
         ice_candidate_t candidate;
         check_equal(ice_candidate_parse(NULL, &candidate), -1);
@@ -648,6 +677,87 @@ spec("ice") {
   }
 
   describe("Remote Candidates") {
+    it("commits credentials and candidate batches together and isolates explicit old generations") {
+        ice_config_t config = ice_default_config();
+        salts_ice_agent_t *agent = ice_agent_create(&config);
+        check_not_null(agent);
+        if (!agent) return;
+        const char *old[] = {
+            "candidate:1 1 UDP 2130706431 192.0.2.10 40000 typ host ufrag first"
+        };
+        const char *bad_batch[] = {
+            "candidate:2 1 UDP 2130706431 192.0.2.20 40001 typ host ufrag second",
+            "candidate:3 1 UDP 2130706431 192.0.2.30 65536 typ host"
+        };
+        const char *wrong_generation[] = {
+            "candidate:2 1 UDP 2130706431 192.0.2.20 40001 typ host ufrag first"
+        };
+        const char *new_batch[] = {
+            "candidate:2 1 UDP 2130706431 192.0.2.20 40001 typ host ufrag second",
+            "candidate:duplicate 1 UDP 1 192.0.2.20 40001 typ host ufrag second",
+            "candidate:3 1 UDP 2130706431 192.0.2.30 40002 typ host ufrag second"
+        };
+        check_equal(ice_agent_apply_remote_ice(agent, "first", "first-password",
+            0, old, 1u, 1), 0);
+        check_equal(agent->remote_candidate_count, 1);
+        check_equal(agent->remote_candidates_complete, 1);
+        agent->gathering_state = ICE_GATHERING_COMPLETE;
+        agent->state = ICE_STATE_COMPLETED;
+        agent->pair_count = 1;
+        agent->selected_pair = &agent->pairs[0];
+        agent->pairs[0].remote = &agent->remote_candidates[0];
+        agent->selected_path_generation = 7u;
+        char old_ufrag[32], old_pwd[64], new_ufrag[32], new_pwd[64];
+        ice_agent_get_local_credentials(agent, old_ufrag, sizeof(old_ufrag),
+            old_pwd, sizeof(old_pwd));
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            1, bad_batch, 2u, 0), -3);
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            1, wrong_generation, 1u, 0), ICE_AGENT_ERROR_GENERATION);
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            0, new_batch, 3u, 0), ICE_AGENT_ERROR_GENERATION);
+        ice_agent_get_local_credentials(agent, new_ufrag, sizeof(new_ufrag),
+            new_pwd, sizeof(new_pwd));
+        check_equal(old_ufrag, new_ufrag);
+        check_equal(old_pwd, new_pwd);
+        check_equal(agent->remote_ufrag, "first");
+        check_equal(agent->remote_candidate_count, 1);
+        check_equal(agent->remote_candidates[0].port, 40000u);
+        check_equal(agent->remote_candidates_complete, 1);
+        check_equal(agent->selected_path_generation, UINT64_C(7));
+        check_true(agent->selected_pair == &agent->pairs[0]);
+
+        check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
+            1, new_batch, 3u, 1), 0);
+        check_equal(agent->remote_ufrag, "second");
+        check_equal(agent->remote_candidate_count, 2);
+        check_equal(agent->remote_candidates[0].port, 40001u);
+        check_equal(agent->remote_candidates[1].port, 40002u);
+        check_equal(agent->remote_candidates_complete, 1);
+        check_equal(agent->state, ICE_STATE_NEW);
+        check_null(agent->selected_pair);
+        check_true(agent->selected_path_generation != 7u);
+        check_equal(ice_agent_add_remote_candidate(agent, old[0]),
+            ICE_AGENT_ERROR_GENERATION);
+        check_equal(agent->remote_candidate_count, 2);
+
+        /* Capacity is evaluated for the complete distinct append, not
+         * spent by early candidates. A duplicate at capacity is free. */
+        agent->remote_candidate_count = ICE_MAX_CANDIDATES - 1;
+        const char *overflow[] = {
+            "candidate:4 1 UDP 1 192.0.2.40 40003 typ host",
+            "candidate:5 1 UDP 1 192.0.2.50 40004 typ host"
+        };
+        check_equal(ice_agent_apply_remote_ice(agent, NULL, NULL,
+            0, overflow, 2u, 0), -2);
+        check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES - 1);
+        check_equal(ice_agent_add_remote_candidate(agent, overflow[0]), 0);
+        check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES);
+        check_equal(ice_agent_add_remote_candidate(agent, overflow[0]), 0);
+        check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES);
+        ice_agent_destroy(agent);
+    }
+
     it("should successfully add a valid remote candidate") {
         ice_config_t config = ice_default_config();
         salts_ice_agent_t *agent = ice_agent_create(&config);

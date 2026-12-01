@@ -200,6 +200,7 @@ static int initialize_candidate_identity(salts_ice_agent_t *agent, ice_candidate
 
 static void rebuild_candidate_pairs(salts_ice_agent_t *agent);
 static int ice_candidates_equivalent(const ice_candidate_t *a, const ice_candidate_t *b);
+static int parse_candidate(const char *text, ice_candidate_t *out, char ufrag[32]);
 static int ice_agent_quiesce_transports(salts_ice_agent_t *agent, uint32_t timeout_ms);
 static int ice_agent_release(salts_ice_agent_t *agent, uint32_t timeout_ms);
 
@@ -1132,35 +1133,36 @@ void ice_agent_get_local_credentials(salts_ice_agent_t *agent, char *ufrag, size
   }
 }
 
-int ice_agent_set_remote_credentials(salts_ice_agent_t *agent, const char *ufrag, const char *pwd) {
-  int rc = 0;
-  size_t ufrag_len;
-  size_t pwd_len;
+static int remote_credentials_valid(const salts_ice_agent_t *agent,
+                                    const char *ufrag, const char *pwd) {
+  const size_t ulen = strlen(ufrag), plen = strlen(pwd);
+  return ulen > 0 && ulen < sizeof(agent->remote_ufrag) &&
+         plen > 0 && plen < sizeof(agent->remote_pwd);
+}
 
-  if (!agent || !ufrag || !pwd)
-    return -1;
-  ufrag_len = strlen(ufrag);
-  pwd_len = strlen(pwd);
-  ice_agent_owner_enter(agent);
-  if (ice_agent_is_closed(agent)) {
-    rc = ICE_AGENT_ERROR_CLOSED;
-    goto done;
-  }
-  if (ufrag_len == 0 || ufrag_len >= sizeof(agent->remote_ufrag) ||
-      pwd_len == 0 || pwd_len >= sizeof(agent->remote_pwd)) {
-    rc = -2;
-    goto done;
-  }
-
+/* Called by the owner after credential admission. */
+static void store_remote_credentials(salts_ice_agent_t *agent,
+                                     const char *ufrag, const char *pwd) {
   if (agent->remote_credentials_set &&
       (strcmp(agent->remote_ufrag, ufrag) != 0 ||
        strcmp(agent->remote_pwd, pwd) != 0))
     invalidate_selected_path(agent);
-  memcpy(agent->remote_ufrag, ufrag, ufrag_len + 1);
-  memcpy(agent->remote_pwd, pwd, pwd_len + 1);
+  memcpy(agent->remote_ufrag, ufrag, strlen(ufrag) + 1u);
+  memcpy(agent->remote_pwd, pwd, strlen(pwd) + 1u);
   agent->remote_credentials_set = 1;
+}
 
-done:
+int ice_agent_set_remote_credentials(salts_ice_agent_t *agent, const char *ufrag, const char *pwd) {
+  if (!agent || !ufrag || !pwd)
+    return -1;
+  ice_agent_owner_enter(agent);
+  int rc = 0;
+  if (ice_agent_is_closed(agent))
+    rc = ICE_AGENT_ERROR_CLOSED;
+  else if (!remote_credentials_valid(agent, ufrag, pwd))
+    rc = -2;
+  else
+    store_remote_credentials(agent, ufrag, pwd);
   ice_agent_owner_leave(agent);
   return rc;
 }
@@ -1174,39 +1176,22 @@ ice_restart_options_t ice_restart_options_default(void) {
   return options;
 }
 
-int ice_agent_restart(salts_ice_agent_t *agent,
-                      const ice_restart_options_t *options) {
-  int rc = 0;
+/* Prepare entropy before changing any generation state. The caller owns
+ * progress and publishes NEW only after its entire transaction is ready. */
+static int reset_ice_generation(salts_ice_agent_t *agent) {
   char next_ufrag[sizeof(agent->local_ufrag)];
   char next_pwd[sizeof(agent->local_pwd)];
   uint64_t next_tie_breaker;
-
-  if (!agent || !options)
-    return -1;
-  ice_agent_owner_enter(agent);
-  if (ice_agent_is_closed(agent)) {
-    rc = ICE_AGENT_ERROR_CLOSED;
-    goto done;
-  }
-  if (options->version != ICE_RESTART_OPTIONS_VERSION_1 ||
-      options->struct_size < sizeof(*options) ||
-      options->flags != 0 || options->reserved != 0) {
-    rc = ICE_AGENT_ERROR_INVALID_OPTIONS;
-    goto done;
-  }
   if ((agent->state == ICE_STATE_GATHERING &&
        agent->gathering_state != ICE_GATHERING_COMPLETE) ||
       agent->state == ICE_STATE_CONNECTING ||
-      agent->checks_in_progress) {
-    rc = ICE_AGENT_ERROR_BUSY;
-    goto done;
-  }
+      agent->checks_in_progress)
+    return ICE_AGENT_ERROR_BUSY;
   if (generate_random_u64(&next_tie_breaker) != 0 ||
       generate_random_string(next_ufrag, sizeof(next_ufrag)) != 0 ||
-      generate_random_string(next_pwd, sizeof(next_pwd)) != 0) {
-    rc = -2;
-    goto done;
-  }
+      generate_random_string(next_pwd, sizeof(next_pwd)) != 0)
+    return -2;
+  if (ice_agent_is_closed(agent)) return ICE_AGENT_ERROR_CLOSED;
 
   memcpy(agent->local_ufrag, next_ufrag, sizeof(next_ufrag));
   memcpy(agent->local_pwd, next_pwd, sizeof(next_pwd));
@@ -1242,10 +1227,28 @@ int ice_agent_restart(salts_ice_agent_t *agent,
   agent->last_consent_response_ms = 0;
   agent->next_consent_check_ms = 0;
 
-  set_state(agent, ICE_STATE_NEW);
-  if (ice_agent_is_closed(agent)) rc = ICE_AGENT_ERROR_CLOSED;
+  return 0;
+}
 
-done:
+int ice_agent_restart(salts_ice_agent_t *agent,
+                      const ice_restart_options_t *options) {
+  if (!agent || !options)
+    return -1;
+  ice_agent_owner_enter(agent);
+  int rc;
+  if (ice_agent_is_closed(agent)) {
+    rc = ICE_AGENT_ERROR_CLOSED;
+  } else if (options->version != ICE_RESTART_OPTIONS_VERSION_1 ||
+      options->struct_size < sizeof(*options) ||
+      options->flags != 0 || options->reserved != 0) {
+    rc = ICE_AGENT_ERROR_INVALID_OPTIONS;
+  } else {
+    rc = reset_ice_generation(agent);
+    if (rc == 0) {
+      set_state(agent, ICE_STATE_NEW);
+      if (ice_agent_is_closed(agent)) rc = ICE_AGENT_ERROR_CLOSED;
+    }
+  }
   ice_agent_owner_leave(agent);
   return rc;
 }
@@ -1337,69 +1340,102 @@ int ice_agent_gather_candidates(salts_ice_agent_t *agent) {
   return 0;
 }
 
-int ice_agent_add_remote_candidate(salts_ice_agent_t *agent, const char *candidate_str) {
-  ice_candidate_t parsed;
+int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
+    const char *ufrag, const char *pwd, int restart,
+    const char *const *candidates, size_t candidate_count, int end_of_candidates) {
+  /* Stage only unique new candidates, preserving the addresses of the
+   * existing candidate slots and selected pair on append. DNS resolution,
+   * syntax, generation and capacity errors occur before commit. */
+  ice_candidate_t staged[ICE_MAX_CANDIDATES];
+  int staged_count = 0;
   int rc = 0;
-
-  if (!agent || !candidate_str)
+  if (!agent || (ufrag == NULL) != (pwd == NULL) ||
+      (restart != 0 && restart != 1) ||
+      (end_of_candidates != 0 && end_of_candidates != 1) ||
+      (restart && !ufrag) || (candidate_count && !candidates))
     return -1;
+  if (candidate_count > ICE_MAX_CANDIDATES) return -2;
+
   ice_agent_owner_enter(agent);
   if (ice_agent_is_closed(agent)) {
     rc = ICE_AGENT_ERROR_CLOSED;
     goto done;
   }
-
-  if (agent->remote_candidate_count >= ICE_MAX_CANDIDATES) {
+  if (ufrag && !remote_credentials_valid(agent, ufrag, pwd)) {
     rc = -2;
     goto done;
   }
-
-  memset(&parsed, 0, sizeof(parsed));
-
-  if (ice_candidate_parse(candidate_str, &parsed) != 0) {
-    ice_tracef("ice_agent_add_remote_candidate parse_failed current_remote=%d candidate=%s",
-               agent->remote_candidate_count, candidate_str);
-    rc = -3;
+  if (ufrag && agent->remote_credentials_set && !restart &&
+      (strcmp(agent->remote_ufrag, ufrag) != 0 ||
+       strcmp(agent->remote_pwd, pwd) != 0)) {
+    rc = ICE_AGENT_ERROR_GENERATION;
     goto done;
   }
+  const char *expected_ufrag = ufrag ? ufrag :
+      (agent->remote_credentials_set ? agent->remote_ufrag : NULL);
+  const int retained = restart ? 0 : agent->remote_candidate_count;
+  for (size_t i = 0; i < candidate_count; ++i) {
+    ice_candidate_t parsed;
+    char candidate_ufrag[32];
+    if (parse_candidate(candidates[i], &parsed, candidate_ufrag) != 0) {
+      rc = -3;
+      goto done;
+    }
+    if (candidate_ufrag[0] &&
+        (!expected_ufrag || strcmp(candidate_ufrag, expected_ufrag) != 0)) {
+      rc = ICE_AGENT_ERROR_GENERATION;
+      goto done;
+    }
+    if (parsed.mdns_name[0] && resolve_mdns_hostname(&parsed) != 0) {
+      rc = -4;
+      goto done;
+    }
+    if (ice_agent_is_closed(agent)) {
+      rc = ICE_AGENT_ERROR_CLOSED;
+      goto done;
+    }
+    int duplicate = 0;
+    for (int j = 0; j < retained && !duplicate; ++j)
+      duplicate = ice_candidates_equivalent(&agent->remote_candidates[j], &parsed);
+    for (int j = 0; j < staged_count && !duplicate; ++j)
+      duplicate = ice_candidates_equivalent(&staged[j], &parsed);
+    if (duplicate) continue;
+    if (retained + staged_count == ICE_MAX_CANDIDATES) {
+      rc = -2;
+      goto done;
+    }
+    staged[staged_count++] = parsed;
+  }
 
-  rc = parsed.mdns_name[0] != '\0' ? resolve_mdns_hostname(&parsed) : 0;
   if (ice_agent_is_closed(agent)) {
     rc = ICE_AGENT_ERROR_CLOSED;
     goto done;
   }
-  if (rc != 0) {
-    ice_tracef("ice_agent_add_remote_candidate mdns_resolve_failed current_remote=%d candidate=%s",
-               agent->remote_candidate_count, candidate_str);
-    rc = -4;
-    goto done;
+  if (restart) {
+    rc = reset_ice_generation(agent);
+    if (rc != 0) goto done;
   }
+  if (ufrag) store_remote_credentials(agent, ufrag, pwd);
+  memcpy(&agent->remote_candidates[retained], staged,
+         (size_t)staged_count * sizeof(staged[0]));
+  agent->remote_candidate_count = retained + staged_count;
+  if (end_of_candidates) agent->remote_candidates_complete = 1;
 
-  for (int i = 0; i < agent->remote_candidate_count; i++) {
-    if (ice_candidates_equivalent(&agent->remote_candidates[i], &parsed)) {
-      ice_tracef("ice_agent_add_remote_candidate duplicate_ignored current_remote=%d candidate=%s",
-                 agent->remote_candidate_count, candidate_str);
-      if (agent->state == ICE_STATE_CONNECTING) {
-        rebuild_candidate_pairs(agent);
-      }
-      goto done;
-    }
-  }
-
-  ice_candidate_t *cand = &agent->remote_candidates[agent->remote_candidate_count];
-  *cand = parsed;
-  agent->remote_candidate_count++;
-  ice_tracef("ice_agent_add_remote_candidate added remote=%d candidate=%s",
-             agent->remote_candidate_count, candidate_str);
-
-  /* If already connecting, rebuild pairs to include this new candidate */
-  if (agent->state == ICE_STATE_CONNECTING) {
+  /* No application callback sees the new ICE generation until both
+   * credentials and candidates are installed. Close is terminal. */
+  if (restart)
+    set_state(agent, ICE_STATE_NEW);
+  else if (candidate_count && agent->state == ICE_STATE_CONNECTING)
     rebuild_candidate_pairs(agent);
-  }
-
+  if (ice_agent_is_closed(agent)) rc = ICE_AGENT_ERROR_CLOSED;
 done:
   ice_agent_owner_leave(agent);
   return rc;
+}
+
+int ice_agent_add_remote_candidate(salts_ice_agent_t *agent, const char *candidate_str) {
+  if (!candidate_str) return -1;
+  return ice_agent_apply_remote_ice(agent, NULL, NULL, 0, &candidate_str, 1u, 0);
 }
 
 void ice_agent_end_of_candidates(salts_ice_agent_t *agent) {
@@ -2763,137 +2799,149 @@ void ice_agent_close(salts_ice_agent_t *agent) {
  * Candidate Parsing/Formatting
  * ============================================================================ */
 
-int ice_candidate_parse(const char *sdp_str, ice_candidate_t *candidate) {
-  if (!sdp_str || !candidate)
-    return -1;
+typedef struct {
+  const char *text;
+  size_t len;
+} ice_candidate_token_t;
 
-  memset(candidate, 0, sizeof(*candidate));
-
-  /* Format: candidate:foundation component transport priority address port typ type [raddr rport]
-   */
-  /* Example: candidate:1 1 UDP 2130706431 192.168.1.1 54321 typ host */
-
-  const char *p = sdp_str;
-
-  /* Skip "candidate:" prefix if present */
-  if (strncmp(p, "candidate:", 10) == 0)
-    p += 10;
-  else if (strncmp(p, "a=candidate:", 12) == 0)
-    p += 12;
-
-  /* Parse foundation */
-  char foundation[ICE_CANDIDATE_FOUNDATION_LEN + 1] = {0};
-  int n = 0;
-  while (*p && !isspace(*p) && n < ICE_CANDIDATE_FOUNDATION_LEN) {
-    foundation[n++] = *p++;
+/* SDP candidates are single lines, not C strings with silently
+ * truncated fields. Return 1 token, 0 at end, -1 for invalid octets. */
+static int next_candidate_token(const char **cursor, ice_candidate_token_t *token) {
+  const char *p = *cursor;
+  while (*p == ' ' || *p == '\t') ++p;
+  token->text = p;
+  while (*p && *p != ' ' && *p != '\t') {
+    const unsigned char c = (unsigned char)*p;
+    if (c < 33u || c > 126u) return -1;
+    ++p;
   }
-  strncpy(candidate->foundation, foundation, sizeof(candidate->foundation) - 1);
-  while (*p && isspace(*p))
-    p++;
+  token->len = (size_t)(p - token->text);
+  *cursor = p;
+  return token->len ? 1 : 0;
+}
 
-  /* Parse component */
-  candidate->component_id = (uint8_t)atoi(p);
-  while (*p && !isspace(*p))
-    p++;
-  while (*p && isspace(*p))
-    p++;
+static int candidate_token_is(ice_candidate_token_t token, const char *word) {
+  return token.len == strlen(word) &&
+         tstr_ncasecmp(token.text, word, token.len) == 0;
+}
 
-  /* Parse transport */
-  if (tstr_ncasecmp(p, "UDP", 3) == 0) {
-    candidate->transport = ICE_TRANSPORT_UDP;
-  } else if (tstr_ncasecmp(p, "TCP", 3) == 0) {
-    candidate->transport = ICE_TRANSPORT_TCP;
-  }
-  while (*p && !isspace(*p))
-    p++;
-  while (*p && isspace(*p))
-    p++;
-
-  /* Parse priority */
-  candidate->priority = (uint32_t)strtoul(p, NULL, 10);
-  while (*p && !isspace(*p))
-    p++;
-  while (*p && isspace(*p))
-    p++;
-
-  /* Parse IP address or mDNS hostname */
-  char address[64] = {0};
-  n = 0;
-  while (*p && !isspace(*p) && n < (int)sizeof(address) - 1) {
-    address[n++] = *p++;
-  }
-
-  /* Check if this is an mDNS .local hostname */
-  size_t addr_len = strlen(address);
-  if (addr_len > 6 && strcmp(address + addr_len - 6, ".local") == 0) {
-    /* Store mDNS hostname - IP will be resolved later */
-    strncpy(candidate->mdns_name, address, sizeof(candidate->mdns_name) - 1);
-    candidate->ip[0] = '\0';     /* IP unknown until resolved */
-    candidate->family = AF_INET; /* Assume IPv4 for now */
-  } else {
-    strncpy(candidate->ip, address, sizeof(candidate->ip) - 1);
-    candidate->family = strchr(candidate->ip, ':') ? AF_INET6 : AF_INET;
-  }
-  while (*p && isspace(*p))
-    p++;
-
-  /* Parse port */
-  candidate->port = (uint16_t)atoi(p);
-  while (*p && !isspace(*p))
-    p++;
-  while (*p && isspace(*p))
-    p++;
-
-  /* Parse "typ" keyword */
-  if (strncmp(p, "typ", 3) == 0) {
-    p += 3;
-    while (*p && isspace(*p))
-      p++;
-
-    if (strncmp(p, "host", 4) == 0) {
-      candidate->type = ICE_CANDIDATE_TYPE_HOST;
-    } else if (strncmp(p, "srflx", 5) == 0) {
-      candidate->type = ICE_CANDIDATE_TYPE_SRFLX;
-    } else if (strncmp(p, "prflx", 5) == 0) {
-      candidate->type = ICE_CANDIDATE_TYPE_PRFLX;
-    } else if (strncmp(p, "relay", 5) == 0) {
-      candidate->type = ICE_CANDIDATE_TYPE_RELAY;
-    }
-  }
-
-  while (*p && !isspace(*p))
-    p++;
-
-  while (*p) {
-    char key[16] = {0};
-    char value[64] = {0};
-
-    while (*p && isspace(*p))
-      p++;
-    if (!*p)
-      break;
-
-    n = 0;
-    while (*p && !isspace(*p) && n < (int)sizeof(key) - 1) {
-      key[n++] = *p++;
-    }
-
-    while (*p && isspace(*p))
-      p++;
-
-    n = 0;
-    while (*p && !isspace(*p) && n < (int)sizeof(value) - 1) {
-      value[n++] = *p++;
-    }
-
-    if (strcmp(key, "raddr") == 0) {
-      strncpy(candidate->related_ip, value, sizeof(candidate->related_ip) - 1);
-    } else if (strcmp(key, "rport") == 0) {
-      candidate->related_port = (uint16_t)atoi(value);
-    }
-  }
-
+static int copy_candidate_token(ice_candidate_token_t token, char *out, size_t capacity) {
+  if (!token.len || token.len >= capacity) return -1;
+  memcpy(out, token.text, token.len);
+  out[token.len] = '\0';
   return 0;
+}
+
+static int candidate_uint(ice_candidate_token_t token, uint32_t limit, uint32_t *out) {
+  uint32_t value = 0;
+  if (!token.len) return -1;
+  for (size_t i = 0; i < token.len; ++i) {
+    const unsigned char c = (unsigned char)token.text[i];
+    if (c < '0' || c > '9') return -1;
+    const uint32_t digit = (uint32_t)(c - '0');
+    if (digit > limit || value > (limit - digit) / 10u) return -1;
+    value = value * 10u + digit;
+  }
+  *out = value;
+  return 0;
+}
+
+static int candidate_ip_family(const char *address) {
+  struct in_addr ipv4;
+  struct in6_addr ipv6;
+  if (inet_pton(AF_INET, address, &ipv4) == 1) return AF_INET;
+  if (inet_pton(AF_INET6, address, &ipv6) == 1) return AF_INET6;
+  return 0;
+}
+
+static int candidate_mdns_name(const char *address) {
+  const size_t len = strlen(address);
+  if (len <= 6u || tstr_ncasecmp(address + len - 6u, ".local", 6u) != 0)
+    return 0;
+  for (size_t i = 0; i < len; ++i) {
+    const unsigned char c = (unsigned char)address[i];
+    if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+          (c >= '0' && c <= '9') || c == '-' || c == '.'))
+      return 0;
+  }
+  return 1;
+}
+
+static int parse_candidate(const char *text, ice_candidate_t *out, char ufrag[32]) {
+  if (!text || !out) return -1;
+  const char *p = text;
+  if (strncmp(p, "a=candidate:", 12) == 0) p += 12;
+  else if (strncmp(p, "candidate:", 10) == 0) p += 10;
+
+  ice_candidate_t candidate = {0};
+  ice_candidate_token_t fields[8];
+  char generation[32] = {0};
+  for (size_t i = 0; i < 8u; ++i)
+    if (next_candidate_token(&p, &fields[i]) != 1) return -1;
+  if (copy_candidate_token(fields[0], candidate.foundation,
+        sizeof(candidate.foundation)) != 0) return -1;
+  uint32_t number;
+  if (candidate_uint(fields[1], ICE_MAX_COMPONENTS, &number) != 0 || !number)
+    return -1;
+  candidate.component_id = (uint8_t)number;
+  if (candidate_token_is(fields[2], "UDP"))
+    candidate.transport = ICE_TRANSPORT_UDP;
+  else if (candidate_token_is(fields[2], "TCP"))
+    candidate.transport = ICE_TRANSPORT_TCP;
+  else return -1;
+  if (candidate_uint(fields[3], UINT32_MAX, &candidate.priority) != 0 ||
+      !candidate.priority) return -1;
+  if (copy_candidate_token(fields[4], candidate.ip, sizeof(candidate.ip)) != 0)
+    return -1;
+  candidate.family = candidate_ip_family(candidate.ip);
+  if (!candidate.family) {
+    if (!candidate_mdns_name(candidate.ip)) return -1;
+    memcpy(candidate.mdns_name, candidate.ip, strlen(candidate.ip) + 1u);
+    candidate.ip[0] = '\0';
+    candidate.family = AF_INET;
+  }
+  if (candidate_uint(fields[5], UINT16_MAX, &number) != 0 || !number)
+    return -1;
+  candidate.port = (uint16_t)number;
+  if (!candidate_token_is(fields[6], "typ")) return -1;
+  if (candidate_token_is(fields[7], "host")) candidate.type = ICE_CANDIDATE_TYPE_HOST;
+  else if (candidate_token_is(fields[7], "srflx")) candidate.type = ICE_CANDIDATE_TYPE_SRFLX;
+  else if (candidate_token_is(fields[7], "prflx")) candidate.type = ICE_CANDIDATE_TYPE_PRFLX;
+  else if (candidate_token_is(fields[7], "relay")) candidate.type = ICE_CANDIDATE_TYPE_RELAY;
+  else return -1;
+
+  int have_raddr = 0, have_rport = 0;
+  ice_candidate_token_t key, value;
+  int status;
+  while ((status = next_candidate_token(&p, &key)) == 1) {
+    if (next_candidate_token(&p, &value) != 1) return -1;
+    if (candidate_token_is(key, "raddr")) {
+      if (have_raddr || copy_candidate_token(value, candidate.related_ip,
+          sizeof(candidate.related_ip)) != 0 ||
+          !candidate_ip_family(candidate.related_ip)) return -1;
+      have_raddr = 1;
+    } else if (candidate_token_is(key, "rport")) {
+      /* Zero is used by browsers to redact related addresses. */
+      if (have_rport || candidate_uint(value, UINT16_MAX, &number) != 0)
+        return -1;
+      candidate.related_port = (uint16_t)number;
+      have_rport = 1;
+    } else if (candidate_token_is(key, "ufrag")) {
+      if (generation[0] ||
+          copy_candidate_token(value, generation, sizeof(generation)) != 0)
+        return -1;
+    }
+    /* Other complete attribute/value extensions are not ICE generation
+     * credentials (e.g. generation, network-id, network-cost, tcptype). */
+  }
+  if (status < 0 || have_raddr != have_rport) return -1;
+  *out = candidate;
+  if (ufrag) memcpy(ufrag, generation, sizeof(generation));
+  return 0;
+}
+
+int ice_candidate_parse(const char *sdp_str, ice_candidate_t *candidate) {
+  return parse_candidate(sdp_str, candidate, NULL);
 }
 
 int ice_candidate_to_sdp(const ice_candidate_t *candidate, char *buf, size_t buf_len) {
