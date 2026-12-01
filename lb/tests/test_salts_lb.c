@@ -285,7 +285,11 @@ static salts_lb_filter_result_t lb_test_reentrant_filter(const void *data, size_
 }
 
 static ptrdiff_t lb_test_reentrant_frame(const void *data, size_t size, void *user) {
-  lb_test_reenter((lb_test_reentry_t *)user);
+  lb_test_reentry_t *state = (lb_test_reentry_t *)user;
+  /* Only actual request/response bytes can enter the application framer.
+   * Final send completion must not invoke it with an empty buffer. */
+  if (!size) ++state->failures;
+  lb_test_reenter(state);
   return lb_test_tlv_frame(data, size, NULL);
 }
 

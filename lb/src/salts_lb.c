@@ -294,6 +294,13 @@ static void salts_lb_process_frontend(salts_lb_slot_t *frontend) {
   if (!salts_lb_slot_live(frontend) || frontend->role != SALTS_LB_ROLE_FRONTEND) return;
 process_next:
   if (lb->config.mode == SALTS_LB_MODE_REQUEST) {
+    /* An exhausted request buffer has no frame to parse. Wait for real
+     * receive data instead of invoking application code on an empty span. */
+    if (!frontend->buffered) {
+      frontend->phase = SALTS_LB_PHASE_FRONT_READING;
+      if (salts_lb_arm_receive(frontend) != SALTS_OK) salts_lb_close_slot(frontend);
+      return;
+    }
     frame_size = lb->config.frame(frontend->buffer, frontend->buffered, lb->config.frame_user);
     if (frame_size < 0 || (size_t)frame_size > frontend->buffered ||
         (size_t)frame_size > lb->config.max_message_bytes) {
@@ -389,6 +396,9 @@ static void salts_lb_on_state(void *user, cnet_connection connection,
   (void)error;
   if (!slot || !salts_lb_handle_equal(slot->connection, connection)) return;
   if (state == CNET_CONNECTION_CONNECTED) {
+    /* Stop owns connection cancellation now. A queued CONNECTED event
+     * must not start registration, assign a worker or arm a receive. */
+    if (slot->lb->stopping) return;
     if (slot->role == SALTS_LB_ROLE_FRONTEND) {
       slot->phase = SALTS_LB_PHASE_FRONT_READING;
       if (salts_lb_arm_receive(slot) != SALTS_OK) salts_lb_close_slot(slot);
@@ -443,6 +453,9 @@ static void salts_lb_on_receive(void *user, cnet_connection connection,
   if (!slot || !salts_lb_handle_equal(slot->connection, connection)) return;
   slot->receive_armed = 0;
   lb = slot->lb;
+  /* Drain native completions without admitting new protocol work after
+   * listener shutdown. Terminal state callbacks still retire slots. */
+  if (lb->stopping) return;
   if (!view || view->kind != CNET_MESSAGE_BYTES || !view->data || view->size == 0u ||
       view->size > lb->config.max_message_bytes) {
     salts_lb_close_slot(slot);
@@ -564,6 +577,9 @@ static void salts_lb_on_send(void *user, cnet_connection connection, size_t size
   rearm_index = slot->rearm_index;
   slot->send_action = SALTS_LB_SEND_NONE;
   slot->rearm_index = SIZE_MAX;
+  /* A peer can observe the final bytes before the local send completion
+   * is delivered. Stop may already have closed both listener handles. */
+  if (slot->lb->stopping) return;
   if (action == SALTS_LB_SEND_REARM_PEER) {
     if (rearm_index < slot->lb->config.connection_capacity) {
       salts_lb_slot_t *source = &slot->lb->slots[rearm_index];
