@@ -1,3 +1,0 @@
-add_executable(salts_tcp_proxy_example salts_tcp_proxy_example.c)
-target_link_libraries(salts_tcp_proxy_example PRIVATE SaltsNet::TCPProxy Salts::Core)
-set_target_properties(salts_tcp_proxy_example PROPERTIES FOLDER tproxy/examples)

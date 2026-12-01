@@ -260,20 +260,16 @@ struct mime_settings_s {
 
 ## Building
 
-```bash
-cmake --preset win-release-user
-cmake --build --preset win-release-user --target test_mime_parser test_mime_utils
-ctest --preset win-release-user -R "mime_(parser|utils)"
+```sh
+slate build --preset release --target mime_parser
+slate test --preset tests --filter test_mime_
 ```
 
 ## Integration
 
-Add to your CMakeLists.txt:
-
-```cmake
-find_package(SaltsNet CONFIG REQUIRED)
-target_link_libraries(your_target PRIVATE SaltsNet::MimeParser)
-```
+Import `share/slate/mime_parser/pkg.json` from the installed SDK and add
+`mime_parser` to the consumer target's `private.deps`. The root guide shows
+how to [import installed packages](../../README.md#use-the-installed-sdk).
 
 ## Design Notes
 
@@ -306,18 +302,10 @@ All code is TDD/BDD tested:
 - `test_mime_content_disposition.c` - Content-Disposition parser tests
 - `test_mime_encoded_word.c` - Encoded-word decoder tests
 
-Run tests:
-```bash
-cd build
-ctest --verbose
-```
+Use a test name to run an individual suite.
 
-Or run individual tests:
-```bash
-./test_mime_parser
-./test_mime_utils
-./test_mime_content_disposition
-./test_mime_encoded_word
+```sh
+slate test --preset tests --filter test_mime_parser
 ```
 
 ## Real-World Examples

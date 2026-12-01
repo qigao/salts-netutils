@@ -21,7 +21,7 @@ time budget. CNet Client Pool and SG-host cohabitation require explicit
 long-lived Owner leases; this synchronous datagram API owns its own backend
 and must not pretend to be a native shared SG service.
 
-The `ice_cnet_23` CTest exercises real loopback send terminal, receive demand,
+The `ice_cnet_23` test exercises real loopback send terminal, receive demand,
 buffer-too-small retry without packet loss, invalid admission and generation
 tag overflow. Host tests execute on Linux x64/ARM64, Windows and macOS. Mobile
 CI qualifies SDK compile/link only.

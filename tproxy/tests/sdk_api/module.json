@@ -1,0 +1,57 @@
+{
+  "forEach": [
+    {
+      "files": ["c11.c", "cpp17.cpp"],
+      "namePrefix": "installed_saltsnet_",
+      "target": {
+        "kind": "executable",
+        "when": { "config": "sdk-tests", "native": true },
+        "private": {
+          "deps": ["installed_ice", "installed_lb", "installed_proxy", "installed_email", "installed_ldap", "installed_snmp"]
+        },
+        "variants": [
+          { "when": { "driver": "llvm-mingw" }, "runtimeDeps": ["llvm_mingw_cxx_runtime"] }
+        ],
+        "test": { "labels": ["installed-sdk"] }
+      }
+    }
+  ],
+  "targets": {
+    "installed_ice": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/SaltsICE/pkg.json" }
+    },
+    "installed_lb": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/SaltsLB/pkg.json" }
+    },
+    "installed_proxy": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/SaltsTCPProxy/pkg.json" }
+    },
+    "installed_email": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/SaltsEmail/pkg.json" }
+    },
+    "installed_ldap": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/ldap_client/pkg.json" }
+    },
+    "installed_snmp": {
+      "kind": "external",
+      "when": { "config": "sdk-tests", "native": true },
+      "testOnly": true,
+      "package": { "provider": "salts", "file": "${envPath:SALTSNET_ROOT}/share/slate/SaltsSNMP/pkg.json" }
+    }
+  }
+}

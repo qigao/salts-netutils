@@ -1,6 +1,7 @@
 {
   "name": "SaltsICE",
   "kind": "shared",
+  "when": { "config": ["release", "debug", "benchmark"] },
   "sources": {
     "files": [
       "src/ice_cnet_datagram.c",
@@ -15,14 +16,21 @@
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["salts_crypto"],
-    "libs": ["ws2_32", "iphlpapi", "psapi"],
-    "defines": { "SALTSNET_ICE_C_API": "__declspec(dllexport)" }
+    "deps": ["salts_crypto"]
   },
+  "variants": [
+    {
+      "when": { "os": "windows" },
+      "private": {
+        "libs": ["ws2_32", "iphlpapi", "psapi"],
+        "defines": { "SALTSNET_ICE_C_API": "__declspec(dllexport)" }
+      }
+    }
+  ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
     "headers": [
-      { "from": "include/ice/*.h", "to": "include/ice" }
+      { "from": "include", "to": "include" }
     ]
   },
   "include": ["tests/module.json", "examples/module.json"]

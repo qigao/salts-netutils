@@ -1,4 +1,4 @@
-#include "../tproxy/tests/proxy_test_io.h"
+#include "proxy_test_io.h"
 #include <salts_lb_sg.h>
 #include <salts_tcp_proxy_sg.h>
 #include <core/clock.h>

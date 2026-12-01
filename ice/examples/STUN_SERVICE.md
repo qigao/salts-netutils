@@ -12,20 +12,18 @@ bounded CNet datagram endpoint and advances it on the main thread.
 
 ## Build
 
-Standalone build:
+Use the [repository SDK setup](../../README.md#build-with-slate) and build the
+service and discovery tool.
 
 ```sh
-cd ice
-cmake -S . -B build-standalone \
-  -DCMAKE_PREFIX_PATH="/opt/saltsnet;/opt/salts" \
-  -DSaltsNet_DIR=/opt/saltsnet/lib/cmake/SaltsNet
-cmake --build build-standalone --parallel --target test_stun stun_discovery stun_service
+slate build --preset release --targets stun_discovery stun_service
+slate test --preset tests --filter stun_cnet
 ```
 
 ## Run
 
 ```sh
-LD_LIBRARY_PATH=/opt/saltsnet/lib ./stun_service 0.0.0.0 3479
+slate run --preset release --target stun_service -- 0.0.0.0 3479
 ```
 
 Arguments:
@@ -38,13 +36,13 @@ Arguments:
 Public STUN:
 
 ```sh
-./stun_discovery stun.cloudflare.com 3478
+slate run --preset release --target stun_discovery -- stun.cloudflare.com 3478
 ```
 
 Self-hosted STUN:
 
 ```sh
-./stun_discovery 161.97.65.129 3479
+slate run --preset release --target stun_discovery -- 161.97.65.129 3479
 ```
 
 ## EU Deployment
@@ -56,6 +54,10 @@ Current EU endpoint:
 Installed binary:
 
 - `/opt/saltsnet/bin/stun_service`
+
+```sh
+slate install --preset release --target stun_service --components runtime --prefix /opt/saltsnet
+```
 
 Suggested systemd unit:
 

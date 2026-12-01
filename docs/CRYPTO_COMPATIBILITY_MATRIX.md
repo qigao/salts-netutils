@@ -12,10 +12,9 @@ The public dependency boundary is provider-neutral:
 SaltsNet protocol -> Salts CMeta crypto / CNet TLS -> private provider
 ```
 
-`vcpkg.json` has no OpenSSL, BoringSSL, or GmSSL dependency. ICE links
-`Salts::CNet`/`Salts::CMeta`; SNMP links `Salts::CNet`/`Salts::CMeta`; Email and
-LDAP use `Salts::CNet`. No provider structure is present in an installed
-SaltsNet header.
+The Slate targets link the restored SaltsCNet and CMeta SDK libraries. CNet
+owns the TLS and crypto provider dependencies. The installed SaltsNet headers
+use provider-neutral types.
 
 ## Protocol matrix
 

@@ -1,12 +1,15 @@
 {
+  "version": "0.1.6",
   "include": ["slates/Platforms.json", "slates/Tools.json"],
   "env": [
     "LLVM_MINGW_ROOT",
     "VSDEVCMD_BAT",
+    "ANDROID_NDK_LLVM_ROOT",
     "VCPKG_INSTALLED_DIR",
     "SALTS_BASE_ROOT",
     "CMETA_ROOT",
     "SALTS_CNET_ROOT",
+    "SALTSNET_ROOT",
     "SALTSNET_RE2C_ROOT",
     "LEMON_ROOT"
   ],
@@ -14,10 +17,9 @@
   "defaultPreset": "release",
   "presets": {
     "base": {
-      "targetPlatform": "windows-x64",
-      "toolchain": "llvm-mingw-x64",
-      "cStd": "c11",
-      "cxxStd": "c++17",
+      "cStd": "gnu11",
+      "cxxStd": "gnu++17",
+      "templateDir": "slates/templates",
       "tests": false
     },
     "release": {
@@ -32,14 +34,35 @@
       "options": { "optimization": "none", "debugInfo": "full" }
     },
     "tests": { "inherits": "release", "tests": true },
+    "sdk-tests": { "inherits": "release", "config": "sdk-tests", "tests": true },
     "debug-tests": { "inherits": "debug", "tests": true },
     "benchmark": { "inherits": "release", "config": "benchmark", "tests": true },
+    "android-release": {
+      "inherits": "release",
+      "flags": ["-fstack-protector-strong"]
+    },
+    "linux-asan-ubsan": {
+      "inherits": "debug-tests",
+      "toolchain": "linux-clang",
+      "flags": ["-fno-omit-frame-pointer", "-fno-optimize-sibling-calls"],
+      "options": { "sanitizers": "address,undefined,integer,nullability" }
+    },
+    "linux-tsan": {
+      "inherits": "debug-tests",
+      "toolchain": "linux-clang",
+      "flags": ["-fno-omit-frame-pointer"],
+      "options": { "sanitizers": "thread" }
+    },
     "msvc-release": {
       "inherits": "release",
       "toolchain": "msvc-x64",
       "vsDevCmd": "${envPath:VSDEVCMD_BAT}",
-      "flags": ["-experimental:c11atomics"]
+      "cStd": "c11",
+      "cxxStd": "c++17",
+      "options": { "runtimeLib": "dynamic" }
     },
+    "msvc-tests": { "inherits": "msvc-release", "tests": true },
+    "msvc-sdk-tests": { "inherits": "msvc-release", "config": "sdk-tests", "tests": true },
     "msvc-benchmark": { "inherits": "msvc-release", "config": "benchmark", "tests": true }
   }
 }

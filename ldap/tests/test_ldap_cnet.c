@@ -13,9 +13,9 @@ typedef int ldap_test_socket_t;
   #define LDAP_TEST_INVALID_SOCKET (-1)
 #endif
 
-#include "ldap_client.h"
-#include "ldap_protocol.h"
-#include "ldap_parser.h"
+#include <ldap/ldap_client.h>
+#include <ldap/ldap_protocol.h>
+#include <ldap/ldap_parser.h>
 #include "tinytest.h"
 
 #include <threads/threads.h>

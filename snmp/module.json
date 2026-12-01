@@ -1,6 +1,7 @@
 {
   "name": "SaltsSNMP",
   "kind": "shared",
+  "when": { "config": ["release", "debug", "benchmark"] },
   "sources": {
     "files": [
       "src/snmp_parser.c",
@@ -15,9 +16,14 @@
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["salts_cnet", "saltsbase_asn1", "salts_crypto"],
-    "defines": { "SALTSNET_SNMP_C_API": "__declspec(dllexport)" }
+    "deps": ["salts_cnet", "saltsbase_asn1", "salts_crypto"]
   },
+  "variants": [
+    {
+      "when": { "os": "windows" },
+      "private": { "defines": { "SALTSNET_SNMP_C_API": "__declspec(dllexport)" } }
+    }
+  ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
     "headers": [

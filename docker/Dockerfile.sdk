@@ -1,14 +1,10 @@
-ARG SALTS_SDK_IMAGE=salts-sdk:bookworm
+ARG SALTS_SDK_IMAGE=saltsnet-inputs:noble
 FROM ${SALTS_SDK_IMAGE}
 
-RUN test -f /opt/salts/release/lib/cmake/Salts/SaltsConfig.cmake
-
-ENV CMAKE_PREFIX_PATH=/opt/saltsnet/release
-ENV LD_LIBRARY_PATH=/opt/saltsnet/release/lib
-
 WORKDIR /src/saltsnet
-
 COPY . ./
 
-RUN cmake --preset linux-sdk-package \
-    && cmake --build --preset linux-sdk-package --target install
+RUN slate exec install-sdk -- --preset release --compiler clang --prefix /opt/saltsnet/release \
+    && cp LICENSE NOTICE THIRD_PARTY_NOTICES.md /opt/saltsnet/release/
+
+ENV SALTSNET_ROOT=/opt/saltsnet/release

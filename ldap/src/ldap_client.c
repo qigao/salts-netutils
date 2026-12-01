@@ -3,9 +3,9 @@
  * @brief LDAP Client implementation on top of caller-driven CNet streams.
  */
 
-#include "ldap_client.h"
-#include "ldap_builder.h"
-#include "ldap_parser.h"
+#include <ldap/ldap_client.h>
+#include <ldap/ldap_builder.h>
+#include <ldap/ldap_parser.h>
 #include <cnet/cnet.h>
 #include <cnet/manager.h>
 #include <core/clock.h>

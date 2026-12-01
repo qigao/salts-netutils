@@ -1,5 +1,5 @@
 /** @file ldap_builder.c @brief LDAP BER message builder. */
-#include "ldap_builder.h"
+#include <ldap/ldap_builder.h>
 #include <asn1_value.h>
 #include <stdlib.h>
 #include <string.h>

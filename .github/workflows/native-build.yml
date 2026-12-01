@@ -18,6 +18,12 @@ on:
       preset:
         required: true
         type: string
+      platform:
+        required: true
+        type: string
+      compiler:
+        required: true
+        type: string
       android_abi:
         type: string
         default: ''
@@ -39,6 +45,8 @@ jobs:
       SDK_PROFILE: ${{ inputs.profile }}
       SDK_TRIPLET: ${{ inputs.triplet }}
       SDK_PRESET: ${{ inputs.preset }}
+      SDK_PLATFORM: ${{ inputs.platform }}
+      SDK_COMPILER: ${{ inputs.compiler }}
       ANDROID_ABI: ${{ inputs.android_abi }}
     steps:
       - uses: actions/checkout@v4
@@ -64,12 +72,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Restore pinned SDKs and host generators
+      - name: Restore pinned SDKs, Slate and host generators
         env:
           GH_TOKEN: ${{ github.token }}
           SDK_HOST: ${{ inputs.host }}
         run: |
-          python cmake/ci/restore-native-sdk.py --profile $env:SDK_PROFILE --triplet $env:SDK_TRIPLET --host $env:SDK_HOST
+          python slates/ci/restore-native-sdk.py --profile $env:SDK_PROFILE --triplet $env:SDK_TRIPLET --host $env:SDK_HOST
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: ./build/upstream/vcpkg-cache/.github/actions/setup-llvm-mingw
@@ -84,29 +92,38 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends clang ninja-build
+          sudo apt-get install --yes --no-install-recommends clang llvm ninja-build
 
-      - name: Build and qualify SaltsNet against released SDKs
+      - name: Locate the macOS response-file archiver
+        if: runner.os == 'macOS'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $llvm = brew --prefix llvm@18
+          & (Join-Path $llvm 'bin/llvm-ar') --version
+          (Join-Path $llvm 'bin') >> $env:GITHUB_PATH
+
+      - name: Build, test and package SaltsNet with Slate
+        env:
+          LLVM_MINGW_ROOT: ${{ steps.llvm-mingw.outputs.root }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $root = (Get-Location).Path.Replace('\', '/')
-          $stage = "$root/build/$env:SDK_PRESET/stage"
+          $stage = "$root/build/$env:SDK_PROFILE/stage"
           $archiveDirectory = "$root/build/archives"
-          $env:VCPKG_TARGET_TRIPLET = $env:SDK_TRIPLET
           $cross = -not [string]::IsNullOrWhiteSpace($env:ANDROID_ABI)
           if ($cross) {
-            $env:ANDROID_NDK_HOME = $env:ANDROID_NDK_LATEST_HOME
+            $env:ANDROID_NDK_LLVM_ROOT = Join-Path $env:ANDROID_NDK_LATEST_HOME 'toolchains/llvm/prebuilt/linux-x86_64'
           }
-          $tests = if ($cross) { 'OFF' } else { 'ON' }
-          cmake --preset $env:SDK_PRESET "-DBUILD_TESTING=$tests"
-          cmake --build --preset $env:SDK_PRESET --parallel 3
+          $selectors = @('--platform', $env:SDK_PLATFORM, '--compiler', $env:SDK_COMPILER)
+          slate build --preset $env:SDK_PRESET @selectors
           if (-not $cross) {
-            ctest --preset $env:SDK_PRESET --timeout 180 --output-on-failure --no-tests=error
+            slate test --preset $env:SDK_PRESET @selectors
           }
-          cmake --install "build/$env:SDK_PRESET"
+          slate exec install-sdk -- --preset $env:SDK_PRESET @selectors --prefix $stage
           if ($cross) {
-            $readelf = Join-Path $env:ANDROID_NDK_HOME 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
+            $readelf = Join-Path $env:ANDROID_NDK_LLVM_ROOT 'bin/llvm-readelf'
             $libraries = Get-ChildItem -LiteralPath "$stage/lib" -Filter '*.so' -File
             if (!$libraries) { throw 'No Android shared libraries were installed' }
             foreach ($library in $libraries) {
@@ -120,17 +137,22 @@ jobs:
             }
           }
 
-          foreach ($license in @('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
-            if (Test-Path -LiteralPath $license -PathType Leaf) { Copy-Item -LiteralPath $license -Destination $stage }
-          }
-          $version = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'version-semver'
+          Copy-Item -LiteralPath LICENSE,NOTICE,THIRD_PARTY_NOTICES.md -Destination $stage
+          $version = (Get-Content slate.json -Raw | ConvertFrom-Json).version
           @{
             version = $version; commit = $env:GITHUB_SHA; profile = $env:SDK_PROFILE
             triplet = $env:SDK_TRIPLET; native_tests = -not $cross
             dependencies = (Get-Content $env:SALTSNET_INPUTS -Raw | ConvertFrom-Json)
           } | ConvertTo-Json -Depth 6 | Set-Content "$stage/saltsnet-sdk-manifest.json" -Encoding utf8
           New-Item -ItemType Directory -Path $archiveDirectory | Out-Null
-          tar cf "$archiveDirectory/salts-netutils-$version-$env:SDK_PROFILE.tar" -C $stage .
+          $entries = @(Get-ChildItem -LiteralPath $stage -Name)
+          $archive = "$archiveDirectory/salts-netutils-$version-$env:SDK_PROFILE.tar"
+          slate fs pack -C $stage $archive @entries
+          if (-not $cross) {
+            $env:SALTSNET_ROOT = "$root/build/$env:SDK_PROFILE/verify"
+            slate fs unpack $archive $env:SALTSNET_ROOT
+            slate test --preset sdk-tests @selectors --targets installed_saltsnet_c11 installed_saltsnet_cpp17
+          }
 
       - uses: actions/upload-artifact@v4
         with:

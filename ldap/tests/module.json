@@ -16,9 +16,11 @@
         "files": ["test_ldap_cnet.c"]
       },
       "private": {
-        "deps": ["ldap_client", "saltsbase_core", "saltsbase_tinytest"],
-        "libs": ["ws2_32"]
+        "deps": ["ldap_client", "saltsbase_core", "saltsbase_tinytest"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": {}
     },
     "test_ldap_integration": {

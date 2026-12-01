@@ -6,9 +6,11 @@
         "files": ["test_stun_request.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"],
-        "libs": ["ws2_32"]
+        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "stun_request" }
     },
     "test_ice_stun_gather": {
@@ -17,9 +19,11 @@
         "files": ["test_ice_stun_gather.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"],
-        "libs": ["ws2_32"]
+        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "ice_stun_gather" }
     },
     "test_ice_cnet_sg": {
@@ -29,9 +33,11 @@
       },
       "private": {
         "deps": ["SaltsICE", "salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
-        "includeDirs": ["../include", "../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../include", "../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "ice_cnet_sg" }
     },
     "test_ice_cnet_23": {
@@ -41,9 +47,11 @@
       },
       "private": {
         "deps": ["salts_cnet", "saltsbase_core", "saltsbase_tinytest"],
-        "includeDirs": ["../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "ice_cnet_23" }
     },
     "test_stun_cnet": {
@@ -58,9 +66,11 @@
       },
       "private": {
         "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
-        "includeDirs": ["../include", "../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../include", "../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "stun_cnet" }
     },
     "test_stun": {
@@ -70,9 +80,11 @@
       },
       "private": {
         "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
-        "includeDirs": ["../include", "../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../include", "../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "stun" }
     },
     "test_turn": {
@@ -82,9 +94,11 @@
       },
       "private": {
         "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
-        "includeDirs": ["../include", "../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../include", "../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "turn" }
     },
     "test_ice": {
@@ -94,9 +108,11 @@
       },
       "private": {
         "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"],
-        "includeDirs": ["../src"],
-        "libs": ["ws2_32"]
+        "includeDirs": ["../src"]
       },
+      "variants": [
+        { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
+      ],
       "test": { "name": "ice" }
     },
     "test_ice_public_header": {
@@ -108,19 +124,14 @@
         "deps": ["SaltsICE"]
       },
       "variants": [
-        {
-          "when": { "driver": "msvc" },
-          "private": {
-            "flags": ["/Zc:preprocessor"]
-          }
-        }
+        { "when": { "driver": "llvm-mingw" }, "runtimeDeps": ["llvm_mingw_cxx_runtime"] }
       ],
       "test": { "name": "ice_public_header" }
     },
     "saltsnet_cnet23_strategy_test": {
       "kind": "executable",
       "sources": {
-        "files": ["$root/tests/cnet_23_strategy_test.c"]
+        "files": ["cnet_23_strategy_test.c"]
       },
       "private": {
         "deps": ["salts_cnet"]

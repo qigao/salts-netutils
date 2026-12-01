@@ -7,7 +7,7 @@ import shutil
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = json.loads((ROOT / "vcpkg.json").read_text())["version-semver"]
+VERSION = json.loads((ROOT / "slate.json").read_text(encoding="utf-8"))["version"]
 SOURCE = os.environ["GITHUB_SHA"]
 PROFILES = {
     "windows-llvm-mingw-x64": "qigao-x64-windows-llvm-mingw",

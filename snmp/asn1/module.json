@@ -1,6 +1,7 @@
 {
   "name": "saltsnet_snmp_support",
   "kind": "shared",
+  "when": { "config": ["release", "debug", "benchmark"] },
   "sources": {
     "files": [
       "src/ast.c",
@@ -16,10 +17,21 @@
   },
   "private": {
     "deps": ["saltsbase_asn1"],
-    "defines": { "SALTSNET_ASN1_C_API": "__declspec(dllexport)" },
     "includeDirs": ["parser", "src", "$builddir/generated/snmp/asn1"]
   },
+  "variants": [
+    {
+      "when": { "os": "windows" },
+      "private": { "defines": { "SALTSNET_ASN1_C_API": "__declspec(dllexport)" } }
+    }
+  ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
+  "install": {
+    "headers": [
+      { "from": "include/*.h", "to": "include" },
+      { "from": "include/asn1/*.h", "to": "include/asn1" }
+    ]
+  },
   "include": ["test/module.json"],
   "preTasks": [
     {
@@ -48,12 +60,6 @@
       "visibility": ["saltsnet_snmp_support"],
       "public": {
         "includeDirs": ["include", "include/asn1"]
-      },
-      "install": {
-        "headers": [
-          { "from": "include/*.h", "to": "include" },
-          { "from": "include/asn1/*.h", "to": "include/asn1" }
-        ]
       }
     },
     "mib_compiler": {

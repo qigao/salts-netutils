@@ -1,41 +1,37 @@
 # syntax=docker/dockerfile:1
 
-FROM debian:bookworm
+FROM ubuntu:24.04
 
-ENV DEBIAN_FRONTEND=noninteractive
-
-ARG VCPKG_REF=master
+ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    autoconf \
-    bison \
     build-essential \
     ca-certificates \
-    cmake \
+    clang \
     curl \
-    flex \
     git \
-    libtool \
-    linux-libc-dev \
+    jq \
+    llvm \
     ninja-build \
-    pkg-config \
-    python3 \
     tar \
-    unzip \
-    wget \
-    zip \
     && rm -rf /var/lib/apt/lists/*
 
+COPY slates/ci/slate.lock.json /tmp/slate.lock.json
+RUN set -eu; \
+    case "$TARGETARCH" in \
+        amd64) host=linux-x64 ;; \
+        arm64) host=linux-arm64 ;; \
+        *) echo "Unsupported Slate host architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    version=$(jq -er '.version' /tmp/slate.lock.json); \
+    digest=$(jq -er --arg host "$host" '.assets[$host].digest | sub("^sha256:"; "")' /tmp/slate.lock.json); \
+    archive="slate-$version-$host.tar.gz"; \
+    curl -fLsS "https://github.com/qigao/slates-build/releases/download/v$version/$archive" -o "/tmp/$archive"; \
+    echo "$digest  /tmp/$archive" | sha256sum -c -; \
+    mkdir /opt/slate; \
+    tar xf "/tmp/$archive" -C /opt/slate --strip-components=1; \
+    rm "/tmp/$archive" /tmp/slate.lock.json; \
+    test "$(/opt/slate/bin/slate --version)" = "slate $version"
 
-RUN git clone https://github.com/microsoft/vcpkg /opt/vcpkg \
-    && cd /opt/vcpkg \
-    && git checkout "${VCPKG_REF}" \
-    && /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics \
-    && ln -sf /opt/vcpkg/vcpkg /usr/local/bin/vcpkg
-
+ENV PATH="/opt/slate/bin:$PATH"
 WORKDIR /workspace
-
-# This image is a reusable Linux build base.
-# It intentionally avoids exporting project-specific preset variables.
-# Derived images or user presets should decide how build tools are wired in.
-# Restore Qigao.Re2c.Binary from GitHub Packages and supply its host RE2C_ROOT.
