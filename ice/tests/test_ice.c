@@ -712,6 +712,8 @@ spec("ice") {
             old_pwd, sizeof(old_pwd));
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
             1, bad_batch, 2u, 0), -3);
+        check_equal(ice_agent_apply_remote_ice(agent, "invalid ufrag", "second-password",
+            1, NULL, 0u, 0), -2);
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
             1, wrong_generation, 1u, 0), ICE_AGENT_ERROR_GENERATION);
         check_equal(ice_agent_apply_remote_ice(agent, "second", "second-password",
@@ -743,7 +745,14 @@ spec("ice") {
 
         /* Capacity is evaluated for the complete distinct append, not
          * spent by early candidates. A duplicate at capacity is free. */
-        agent->remote_candidate_count = ICE_MAX_CANDIDATES - 1;
+        for (unsigned i = 2u; i < ICE_MAX_CANDIDATES - 1u; ++i) {
+            char candidate[128];
+            const int len = snprintf(candidate, sizeof(candidate),
+                "candidate:fill%u 1 UDP 1 192.0.2.99 %u typ host", i, 41000u + i);
+            check(len > 0 && (size_t)len < sizeof(candidate));
+            check_equal(ice_agent_add_remote_candidate(agent, candidate), 0);
+        }
+        check_equal(agent->remote_candidate_count, ICE_MAX_CANDIDATES - 1);
         const char *overflow[] = {
             "candidate:4 1 UDP 1 192.0.2.40 40003 typ host",
             "candidate:5 1 UDP 1 192.0.2.50 40004 typ host"

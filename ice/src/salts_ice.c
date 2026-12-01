@@ -1136,8 +1136,13 @@ void ice_agent_get_local_credentials(salts_ice_agent_t *agent, char *ufrag, size
 static int remote_credentials_valid(const salts_ice_agent_t *agent,
                                     const char *ufrag, const char *pwd) {
   const size_t ulen = strlen(ufrag), plen = strlen(pwd);
-  return ulen > 0 && ulen < sizeof(agent->remote_ufrag) &&
-         plen > 0 && plen < sizeof(agent->remote_pwd);
+  if (!ulen || ulen >= sizeof(agent->remote_ufrag) ||
+      !plen || plen >= sizeof(agent->remote_pwd)) return 0;
+  for (size_t i = 0; i < ulen; ++i)
+    if ((unsigned char)ufrag[i] < 33u || (unsigned char)ufrag[i] > 126u) return 0;
+  for (size_t i = 0; i < plen; ++i)
+    if ((unsigned char)pwd[i] < 33u || (unsigned char)pwd[i] > 126u) return 0;
+  return 1;
 }
 
 /* Called by the owner after credential admission. */
@@ -1386,12 +1391,13 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
       rc = ICE_AGENT_ERROR_GENERATION;
       goto done;
     }
-    if (parsed.mdns_name[0] && resolve_mdns_hostname(&parsed) != 0) {
-      rc = -4;
-      goto done;
-    }
+    const int resolved = parsed.mdns_name[0] ? resolve_mdns_hostname(&parsed) : 0;
     if (ice_agent_is_closed(agent)) {
       rc = ICE_AGENT_ERROR_CLOSED;
+      goto done;
+    }
+    if (resolved != 0) {
+      rc = -4;
       goto done;
     }
     int duplicate = 0;
@@ -1416,8 +1422,9 @@ int ice_agent_apply_remote_ice(salts_ice_agent_t *agent,
     if (rc != 0) goto done;
   }
   if (ufrag) store_remote_credentials(agent, ufrag, pwd);
-  memcpy(&agent->remote_candidates[retained], staged,
-         (size_t)staged_count * sizeof(staged[0]));
+  if (staged_count)
+    memcpy(&agent->remote_candidates[retained], staged,
+           (size_t)staged_count * sizeof(staged[0]));
   agent->remote_candidate_count = retained + staged_count;
   if (end_of_candidates) agent->remote_candidates_complete = 1;
 
