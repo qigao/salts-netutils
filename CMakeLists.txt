@@ -9,7 +9,7 @@ endif()
 # SaltsNet Project - Network tools built on Salts
 project(
   SaltsNet
-  VERSION 0.1.4
+  VERSION 0.1.5
   LANGUAGES C CXX)
 
 # Project configuration - output directories
