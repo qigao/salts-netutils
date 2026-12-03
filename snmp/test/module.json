@@ -5,7 +5,7 @@
       "target": {
         "kind": "executable",
         "private": {
-          "deps": ["saltsbase_asn1", "saltsbase_tinytest"]
+          "deps": ["asn1", "tinytest"]
         },
         "test": {}
       }
@@ -18,7 +18,7 @@
         "files": ["test_snmp.c"]
       },
       "private": {
-        "deps": ["SaltsSNMP", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["SaltsSNMP", "salts", "tinytest"]
       },
       "test": {}
     },
@@ -28,7 +28,7 @@
         "files": ["test_snmp_cnet.c"]
       },
       "private": {
-        "deps": ["SaltsSNMP", "saltsbase_core", "saltsbase_tinytest"],
+        "deps": ["SaltsSNMP", "salts", "tinytest"],
         "includeDirs": ["../src"]
       },
       "variants": [
@@ -42,7 +42,7 @@
         "files": ["test_snmp_v3.c"]
       },
       "private": {
-        "deps": ["SaltsSNMP", "saltsbase_asn1", "saltsbase_tinytest"]
+        "deps": ["SaltsSNMP", "asn1", "tinytest"]
       },
       "test": {}
     },

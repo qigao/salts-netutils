@@ -5,7 +5,7 @@
       "target": {
         "kind": "executable",
         "private": {
-          "deps": ["uri_parser", "saltsbase_tinytest"]
+          "deps": ["saltsnet_uri_parser", "tinytest"]
         },
         "test": {}
       }

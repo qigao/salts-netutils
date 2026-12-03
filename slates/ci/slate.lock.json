@@ -1,25 +1,25 @@
 {
-  "version": "0.1.21",
+  "version": "0.1.26",
   "assets": {
     "windows-x64": {
-      "digest": "sha256:0cf9f7e3982ca196a34323f4af83979a7e08ee6668e536665c775d2cebfc914e",
-      "size": 1820274
+      "digest": "sha256:d61732a1d8441aadb64c5cdd0e2f0230c6803f7a9caf2ec772dcbfbc2c9311ce",
+      "size": 2278754
     },
     "windows-arm64": {
-      "digest": "sha256:6260ed1bf45c2b6d87f18c9f4dd3ada91f0746cb1d735712cf2fa111f3792c95",
-      "size": 1678782
+      "digest": "sha256:16194131bfd2a5131520681671f82ebdb2d5646f1c1d2455bb2d51663d35acdc",
+      "size": 2647591
     },
     "linux-x64": {
-      "digest": "sha256:e63fe19994cb2d256ef42f99c4d10208f27d670737866d0b5852869a6d60d51a",
-      "size": 2073592
+      "digest": "sha256:74e4c441c6104326c2f494ec550beb4b17129304015d5bd6b40802e9648fbc63",
+      "size": 1424760
     },
     "linux-arm64": {
-      "digest": "sha256:dbb09fcf2db9d3b2836131d529664b0112f8e30b4ef7a3274e5fa00dbaf46843",
-      "size": 1972856
+      "digest": "sha256:d4d7d429bdbf5b3b34e4ed26f6605d6964ff8b6c31e219e03cc322de6aafdeed",
+      "size": 1395040
     },
     "macos-arm64": {
-      "digest": "sha256:e81188f659d300a90002ae7f10b8fc25122f1cbf4fb29cb96d6e7c78ece9d2da",
-      "size": 1585225
+      "digest": "sha256:411cfde04f67ff7bc71a77d4b4b071eb9227ec20c12ac3c296474d33c54bedd9",
+      "size": 1297083
     }
   }
 }

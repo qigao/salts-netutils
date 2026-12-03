@@ -1,4 +1,5 @@
 {
+  "name": "saltsnet_uri_parser",
   "kind": "static",
   "sources": {
     "files": ["src/uri_parser.c", "$builddir/generated/email/uri_parser/uri_lexer_gen.c"]

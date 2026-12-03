@@ -15,7 +15,7 @@
         "files": ["salts_lb_worker.c"]
       },
       "private": {
-        "deps": ["salts_cnet", "saltsbase_core"]
+        "deps": ["cnet", "salts"]
       }
     }
   }

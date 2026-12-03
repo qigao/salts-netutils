@@ -17,7 +17,7 @@
         "files": ["stun_service.c", "../src/ice_cnet_datagram.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "salts_cnet", "saltsbase_core"],
+        "deps": ["SaltsICE", "cnet", "salts"],
         "includeDirs": ["../src"]
       },
       "variants": [

@@ -12,7 +12,7 @@
     ]
   },
   "public": {
-    "deps": ["salts_cnet", "cmeta_cmeta", "saltsbase_core"],
+    "deps": ["cnet", "cmeta_cmeta", "salts"],
     "includeDirs": ["include"]
   },
   "private": {
@@ -29,6 +29,7 @@
   ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include", "to": "include" }
     ]

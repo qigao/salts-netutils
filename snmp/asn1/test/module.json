@@ -5,7 +5,7 @@
       "target": {
         "kind": "executable",
         "private": {
-          "deps": ["saltsnet_snmp_support", "saltsbase_tinytest"]
+          "deps": ["saltsnet_snmp_support", "tinytest"]
         },
         "test": {}
       }

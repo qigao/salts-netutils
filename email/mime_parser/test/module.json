@@ -5,7 +5,7 @@
       "target": {
         "kind": "executable",
         "private": {
-          "deps": ["mime_parser", "saltsbase_tinytest"]
+          "deps": ["mime_parser", "tinytest"]
         },
         "test": {}
       }

@@ -43,7 +43,7 @@ SaltsNet is the **network extension layer**. It is intentionally separate from H
 | `ldap_client` | LDAP client |
 | `SaltsEmail` | SMTP, POP3, and IMAP clients |
 | `mime_parser` | MIME parsing |
-| `uri_parser` | URI parsing component |
+| `saltsnet_uri_parser` | URI parsing component used by MIME |
 | `SaltsLB` | CNet connection load balancing |
 | `SaltsTCPProxy` | TCP/TLS proxying |
 
@@ -539,8 +539,8 @@ Android device or emulator.
 
 ### Upstream dependency versions
 
-[.env.example](.env.example) selects vcpkg-cache 0.1.9, SaltsBase 0.1.11,
-CMeta 0.1.12, SaltsUtils 0.1.11 and the published SaltsCNet 0.1.25 SDK.
+[.env.example](.env.example) selects vcpkg-cache 0.1.9, SaltsBase 0.1.17,
+CMeta 0.1.15, SaltsUtils 0.1.16 and the published SaltsCNet 0.1.29 SDK.
 Use the SDKs built for the selected platform and compiler. The CI restore
 checks the CNet release archive against the [release lock](slates/ci/cnet-release-lock.json),
 the SDK provenance and the successful producer run. Set `SALTS_CNET_ROOT`
@@ -582,7 +582,11 @@ against the staged shared libraries.
 The installation contains `share/slate/<target>/pkg.json` and
 `lib/pkgconfig/<target>.pc` files. Keep the install tree together when moving
 it. SaltsNet libraries use the target names in the [module table](#modules).
-The SDK carries the headers, link libraries and runtime dependencies it needs.
+Import each required upstream package at the version recorded in the
+SaltsNet package's `dependencyVersions`. Slate stages the shared runtime from
+its producer package. Applications upgrading from SaltsNetUtils 0.1.7 should
+switch the SaltsNet and upstream SDK prefixes together and regenerate the
+build graph. To roll back, restore the previous set of SDK prefixes.
 
 Add the installed package manifests to `libraries` in your project's `slate.json`.
 
