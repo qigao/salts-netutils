@@ -6,11 +6,11 @@
     "files": ["src/salts_lb.c", "src/salts_lb_sg.c"]
   },
   "public": {
-    "deps": ["salts_cnet"],
+    "deps": ["cnet"],
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["saltsbase_core", "saltsnet_sg_host"]
+    "deps": ["salts", "saltsnet_sg_host"]
   },
   "variants": [
     {
@@ -20,6 +20,7 @@
   ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include/*.h", "to": "include" }
     ]

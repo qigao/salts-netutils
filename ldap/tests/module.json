@@ -6,7 +6,7 @@
         "files": ["test_ldap.c"]
       },
       "private": {
-        "deps": ["ldap_client", "saltsbase_asn1", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["ldap_client", "asn1", "salts", "tinytest"]
       },
       "test": {}
     },
@@ -16,7 +16,7 @@
         "files": ["test_ldap_cnet.c"]
       },
       "private": {
-        "deps": ["ldap_client", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["ldap_client", "salts", "tinytest"]
       },
       "variants": [
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
@@ -29,7 +29,7 @@
         "files": ["test_ldap_integration.c"]
       },
       "private": {
-        "deps": ["ldap_client", "saltsbase_asn1", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["ldap_client", "asn1", "salts", "tinytest"]
       },
       "testOnly": true
     }

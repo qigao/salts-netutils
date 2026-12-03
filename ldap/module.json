@@ -6,11 +6,11 @@
     "files": ["src/ldap_builder.c", "src/ldap_client.c", "src/ldap_parser.c"]
   },
   "public": {
-    "deps": ["saltsbase_core"],
+    "deps": ["salts"],
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["salts_cnet", "saltsbase_asn1"]
+    "deps": ["cnet", "asn1"]
   },
   "variants": [
     {
@@ -20,6 +20,7 @@
   ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include", "to": "include" }
     ]

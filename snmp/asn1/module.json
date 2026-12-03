@@ -13,10 +13,10 @@
     ]
   },
   "public": {
-    "deps": ["saltsnet_snmp_support_headers", "saltsbase_core"]
+    "deps": ["saltsnet_snmp_support_headers", "salts"]
   },
   "private": {
-    "deps": ["saltsbase_asn1"],
+    "deps": ["asn1"],
     "includeDirs": ["parser", "src", "$builddir/generated/snmp/asn1"]
   },
   "variants": [
@@ -27,6 +27,7 @@
   ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include/*.h", "to": "include" },
       { "from": "include/asn1/*.h", "to": "include/asn1" }
@@ -68,7 +69,7 @@
         "files": ["tools/mib_compiler_main.c"]
       },
       "private": {
-        "deps": ["saltsnet_snmp_support", "saltsbase_core"]
+        "deps": ["saltsnet_snmp_support", "salts"]
       }
     }
   }

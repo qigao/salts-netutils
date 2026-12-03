@@ -12,11 +12,11 @@
     ]
   },
   "public": {
-    "deps": ["saltsbase_core", "cmeta_cmeta"],
+    "deps": ["salts", "cmeta_cmeta"],
     "includeDirs": ["include"]
   },
   "private": {
-    "deps": ["salts_cnet", "saltsbase_asn1", "salts_crypto"]
+    "deps": ["cnet", "asn1", "salts_crypto"]
   },
   "variants": [
     {
@@ -26,6 +26,7 @@
   ],
   "options": { "symbolVisibility": "hidden", "visibilityInlinesHidden": true },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include/salts_snmp.h", "to": "include" },
       { "from": "include/snmp_types.h", "to": "include" },

@@ -3,6 +3,7 @@
 #include <core/base64.h>
 #include <core/scan.h>
 #include <core/tstr.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 

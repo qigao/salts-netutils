@@ -6,7 +6,7 @@
         "files": ["salts_tcp_proxy_example.c"]
       },
       "private": {
-        "deps": ["SaltsTCPProxy", "saltsbase_core"]
+        "deps": ["SaltsTCPProxy", "salts"]
       }
     }
   }

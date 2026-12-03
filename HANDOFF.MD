@@ -26,10 +26,10 @@ MIME 同样把仓库内的 `uri_parser` 放在 Base SDK 之前。两个 SDK 头�
 
 ## 安装和验证 SDK
 
-遇到 `SDK export has no install mapping` 时，检查公开头文件目录和静态链接
-依赖是否都有 `install` 映射。Base、CNet 和 CMeta 的头文件分布在各自的
-`dependencies/` 子目录，防止覆盖 SaltsNet 自己的 ASN.1 和 URI 头文件。
-`pkg.json` 和 `.pc` 通过相对路径引用安装树。
+遇到 `SDK export has no install mapping` 时，检查 SaltsNet 自有头文件目录和
+静态链接依赖的 `install` 映射。Base、CNet 和 CMeta 的公开包由
+`dependencyVersions` 记录准确版本，消费方从原 SDK 加载这些包。
+SaltsNet 自有 ASN.1 和 URI 头文件按现有模块的顺序参与编译。
 
 选择 `sdk-tests` 或 `msvc-sdk-tests`，并点名 `installed_saltsnet_c11` 和
 `installed_saltsnet_cpp17`，用解包后的 `SALTSNET_ROOT` 验证实际交付物。

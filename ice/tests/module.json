@@ -6,7 +6,7 @@
         "files": ["test_stun_request.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["SaltsICE", "salts", "tinytest"]
       },
       "variants": [
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
@@ -19,7 +19,7 @@
         "files": ["test_ice_stun_gather.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["SaltsICE", "salts", "tinytest"]
       },
       "variants": [
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
@@ -32,7 +32,7 @@
         "files": ["test_ice_cnet_sg.c", "../src/ice_cnet_datagram.c", "../src/salts_stun.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
+        "deps": ["SaltsICE", "cnet", "native_io", "salts", "salts_crypto", "tinytest"],
         "includeDirs": ["../include", "../src"]
       },
       "variants": [
@@ -46,7 +46,7 @@
         "files": ["test_ice_cnet_23.c", "../src/ice_cnet_datagram.c"]
       },
       "private": {
-        "deps": ["salts_cnet", "saltsbase_core", "saltsbase_tinytest"],
+        "deps": ["cnet", "salts", "tinytest"],
         "includeDirs": ["../src"]
       },
       "variants": [
@@ -65,7 +65,7 @@
         ]
       },
       "private": {
-        "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
+        "deps": ["cnet", "salts", "salts_crypto", "tinytest"],
         "includeDirs": ["../include", "../src"]
       },
       "variants": [
@@ -79,7 +79,7 @@
         "files": ["test_stun.c", "../src/ice_cnet_datagram.c", "../src/salts_stun.c"]
       },
       "private": {
-        "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
+        "deps": ["cnet", "salts", "salts_crypto", "tinytest"],
         "includeDirs": ["../include", "../src"]
       },
       "variants": [
@@ -93,7 +93,7 @@
         "files": ["test_turn.c", "../src/ice_cnet_datagram.c", "../src/salts_stun.c", "../src/salts_turn.c"]
       },
       "private": {
-        "deps": ["salts_cnet", "saltsbase_core", "salts_crypto", "saltsbase_tinytest"],
+        "deps": ["cnet", "salts", "salts_crypto", "tinytest"],
         "includeDirs": ["../include", "../src"]
       },
       "variants": [
@@ -107,7 +107,7 @@
         "files": ["test_ice.c"]
       },
       "private": {
-        "deps": ["SaltsICE", "saltsbase_core", "saltsbase_tinytest"],
+        "deps": ["SaltsICE", "salts", "tinytest"],
         "includeDirs": ["../src"]
       },
       "variants": [
@@ -134,7 +134,7 @@
         "files": ["cnet_23_strategy_test.c"]
       },
       "private": {
-        "deps": ["salts_cnet"]
+        "deps": ["cnet"]
       },
       "test": {}
     }

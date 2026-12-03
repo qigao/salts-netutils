@@ -12,10 +12,11 @@
     ]
   },
   "public": {
-    "deps": ["mime_parser", "salts_cnet"],
+    "deps": ["mime_parser", "cnet"],
     "includeDirs": ["include"]
   },
   "install": {
+    "packageDeps": true,
     "headers": [
       { "from": "include", "to": "include" }
     ]

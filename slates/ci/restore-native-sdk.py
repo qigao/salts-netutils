@@ -19,9 +19,9 @@ SELECTION = {
     for key, value in [line.split("=", 1)]
 }
 PACKAGES = {
-    "salts-base": ("SALTS_BASE", "SaltsBase"),
-    "cmeta": ("CMETA", "CMeta"),
-    "salts-utils": ("SALTS_UTILS", "SaltsUtils"),
+    "salts-base": ("SALTS_BASE", "salts"),
+    "cmeta": ("CMETA", "cmeta_cmeta"),
+    "salts-utils": ("SALTS_UTILS", "data_bind"),
 }
 RE2C = {
     "schema": 1,
@@ -85,7 +85,14 @@ def restore_slate(transport, host, destination):
     return root, {"version": version, "sha256": lock["assets"][host]["digest"].removeprefix("sha256:")}
 
 
-def restore_sdk(transport, name, version_key, cmake_name, profile, destination, base):
+def verify_package(root, target, version):
+    path = root / "share" / "slate" / target / "pkg.json"
+    package = json.loads(path.read_text(encoding="utf-8-sig"))
+    if package["name"] != target or package["version"] != version:
+        raise ValueError(f"Unexpected Slate package identity: {path}")
+
+
+def restore_sdk(transport, name, version_key, target, profile, destination, base):
     version = SELECTION[f"{version_key}_VERSION"]
     repo = f"qigao/{name}"
     release = capture("gh", "api", f"repos/{repo}/releases/tags/v{version}")
@@ -121,9 +128,7 @@ def restore_sdk(transport, name, version_key, cmake_name, profile, destination, 
     root.mkdir()
     with tarfile.open(archive) as tar:
         tar.extractall(root, filter="data")
-    config = root / "lib" / "cmake" / cmake_name / f"{cmake_name}Config.cmake"
-    if not config.is_file():
-        raise ValueError(f"Missing SDK package config: {config}")
+    verify_package(root, target, version)
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
 
 
@@ -176,9 +181,7 @@ def restore_cnet(transport, profile, destination, base):
     if (embedded != sdk["sdk_manifest"] or embedded["source"] != manifest["commit"]
             or embedded["version"] != version or embedded["profile"] != rid):
         raise ValueError("CNet embedded provenance mismatch")
-    config = root / "lib/cmake/SaltsCNet/SaltsCNetConfig.cmake"
-    if not config.is_file():
-        raise ValueError("CNet release package config is missing")
+    verify_package(root, "cnet", version)
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
 
 
@@ -207,8 +210,8 @@ def main():
     os.environ.update(environment)
 
     versions = {}
-    for name, (version_key, cmake_name) in PACKAGES.items():
-        root, versions[name] = restore_sdk(transport, name, version_key, cmake_name, args.profile,
+    for name, (version_key, target) in PACKAGES.items():
+        root, versions[name] = restore_sdk(transport, name, version_key, target, args.profile,
                                            destination, versions.get("salts-base"))
         environment[f"{version_key}_ROOT"] = root.as_posix()
 

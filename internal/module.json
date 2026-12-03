@@ -8,7 +8,7 @@
     "includeDirs": ["."]
   },
   "private": {
-    "deps": ["salts_cnet", "saltsbase_core"]
+    "deps": ["cnet", "native_io", "salts"]
   },
   "visibility": ["SaltsLB", "SaltsTCPProxy"],
   "options": { "symbolVisibility": "hidden" }

@@ -6,7 +6,7 @@
         "files": ["test_salts_lb.c"]
       },
       "private": {
-        "deps": ["SaltsLB", "saltsbase_core", "saltsbase_tinytest"]
+        "deps": ["SaltsLB", "salts", "tinytest"]
       },
       "variants": [
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
