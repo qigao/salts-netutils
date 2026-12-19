@@ -540,10 +540,16 @@ Android device or emulator.
 ### Upstream dependency versions
 
 [.env.example](.env.example) selects vcpkg-cache 0.1.9, SaltsBase 0.1.17,
-CMeta 0.1.15, SaltsUtils 0.1.16 and the published SaltsCNet 0.1.29 SDK.
+CMeta 0.1.18, SaltsUtils 0.1.19 and the published SaltsCNet 0.1.31 SDK.
+Use the SaltsBase 0.1.17 archives from producer run
+[49800663010](https://github.com/qigao/salts-base/actions/runs/49800663010).
+Earlier archives with the same version have different digests. Restore into
+a fresh directory and check the Base digest against CMeta and SaltsUtils.
 Use the SDKs built for the selected platform and compiler. The CI restore
 checks the CNet release archive against the [release lock](slates/ci/cnet-release-lock.json),
-the SDK provenance and the successful producer run. Set `SALTS_CNET_ROOT`
+the SDK provenance and the successful producer run. CNet records the source
+commit of its own cache tooling. SaltsNet separately pins the vcpkg-cache
+release used to restore its dependencies. Set `SALTS_CNET_ROOT`
 to the restored SDK prefix and `VCPKG_INSTALLED_DIR` to the cache receipt's
 vcpkg root. The published Windows SDK profiles use LLVM-MinGW.
 

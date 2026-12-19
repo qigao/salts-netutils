@@ -160,7 +160,7 @@ def restore_cnet(transport, profile, destination, base):
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     if (manifest["version"] != version or manifest["repository"] != repository
             or manifest["tag"] != f"v{version}" or manifest["base_version"] != base["version"]
-            or manifest["cache_version"] != SELECTION["VCPKG_CACHE_VERSION"]):
+            or manifest["cache_source"] != pin["cache_source"]):
         raise ValueError("CNet release was built against a different SDK family")
     if manifest["commit"] != pin["source"] or str(manifest["ci"]["runId"]) != pin["producer"]:
         raise ValueError("CNet manifest differs from the exact published producer")
@@ -179,7 +179,8 @@ def restore_cnet(transport, profile, destination, base):
         tar.extractall(root, filter="data")
     embedded = json.loads((root / "salts-cnet-sdk-manifest.json").read_text(encoding="utf-8-sig"))
     if (embedded != sdk["sdk_manifest"] or embedded["source"] != manifest["commit"]
-            or embedded["version"] != version or embedded["profile"] != rid):
+            or embedded["version"] != version or embedded["profile"] != rid
+            or embedded["cache_source"] != pin["cache_source"]):
         raise ValueError("CNet embedded provenance mismatch")
     verify_package(root, "cnet", version)
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
