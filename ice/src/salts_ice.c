@@ -2440,7 +2440,9 @@ static void run_connectivity_checks(salts_ice_agent_t *agent) {
 
     /* Connectivity checks need inbound STUN pumping before a pair can advance. */
     service_connectivity_check_io(agent, 1);
-    if (agent->state != ICE_STATE_CONNECTING) {
+    /* A cross-thread close wakes the wait but only this owner can commit
+       CLOSED. Observe it before scheduling another check or timeout. */
+    if (ice_agent_is_closed(agent) || agent->state != ICE_STATE_CONNECTING) {
       break;
     }
 

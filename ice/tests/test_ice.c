@@ -210,7 +210,9 @@ static void ice_start_checks_task(void *arg) {
         return;
     }
 
+    ice_test_owner_thread = 1;
     state->rc = ice_agent_start_checks(state->agent);
+    ice_test_owner_thread = 0;
     state->done = 1;
 }
 
@@ -1128,6 +1130,53 @@ spec("ice") {
         memset(&callbacks, 0, sizeof(callbacks));
         ice_agent_set_callbacks(agent, &callbacks);
         ice_agent_destroy(agent);
+    }
+
+    it("interrupts unanswered connectivity checks on the checking owner") {
+        ice_config_t config = ice_default_config();
+        config.allow_loopback = 1;
+        config.stun_server_count = 0;
+        config.turn_server_count = 0;
+        config.connectivity_timeout_ms = 4000;
+        salts_ice_agent_t *agent = ice_agent_create(&config);
+        salts_ice_agent_t *silent = ice_agent_create(&config);
+        check_not_null(agent);
+        check_not_null(silent);
+
+        /* Gather a real peer's bound addresses but never service its checks. */
+        ice_test_bridge_t bridge = {.self = silent, .remote = agent};
+        ice_callbacks_t candidates = {.on_candidate = on_test_candidate, .user_data = &bridge};
+        ice_agent_set_callbacks(silent, &candidates);
+        char ufrag[32], pwd[64];
+        ice_agent_get_local_credentials(silent, ufrag, sizeof(ufrag), pwd, sizeof(pwd));
+        check_equal(ice_agent_set_remote_credentials(agent, ufrag, pwd), 0);
+        check_equal(ice_agent_gather_candidates(agent), 0);
+        check_equal(ice_agent_gather_candidates(silent), 0);
+        check(bridge.candidate_tx > 0);
+        ice_agent_end_of_candidates(agent);
+
+        ice_lifecycle_observer_t observer = {.close_on_state = ICE_STATE_NEW};
+        ice_callbacks_t callbacks = {.on_state_change = on_lifecycle_state_change, .user_data = &observer};
+        ice_agent_set_callbacks(agent, &callbacks);
+        ice_check_task_state_t task = {.agent = agent};
+        sync_thread_t thread = NULL;
+        check_equal(sync_thread_create(&thread, ice_start_checks_task, &task), 0);
+        const int started = ice_test_wait_for_owner(agent, 1000u);
+        sleep_ms(50u);
+        const uint64_t closing = monotonic_ms();
+        ice_agent_close(agent);
+        check_equal(sync_thread_join(&thread), 0);
+        sync_thread_destroy(&thread);
+        const uint64_t elapsed = monotonic_ms() - closing;
+        ice_agent_destroy(agent);
+        ice_agent_destroy(silent);
+        check(started);
+        check_equal(task.rc, ICE_AGENT_ERROR_CLOSED);
+        check(elapsed < 1000u, "closing unanswered ICE checks took %llu ms",
+              (unsigned long long)elapsed);
+        check_equal(observer.last_old_state, ICE_STATE_CONNECTING);
+        check_equal(observer.last_new_state, ICE_STATE_CLOSED);
+        check_equal(observer.close_callback_on_poll_thread, 1);
     }
 
     it("should complete a cross-thread close on the polling owner") {

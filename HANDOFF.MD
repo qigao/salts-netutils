@@ -44,3 +44,17 @@ SaltsCNet 0.1.25 的 Linux `libcnet.so` 依赖同目录的
 `RUNPATH` 查找当前对象的直接依赖。Slate 把 Crypto 链入 Linux 的
 CNet 使用方，并将 `--no-as-needed` 限制在 Crypto 库本身，使构建树与
 安装 SDK 都可以从该使用方的相对路径加载 Crypto。
+
+## 远端退出后 ICE 连通性检查仍占用调用线程
+
+Windows 上复现时，远端只收包而不应答，另一线程在 `ICE_STATE_CONNECTING` 期间调用
+`ice_agent_close`。TurboMedia 的 SFU 因此在删除媒体会话时等到检查超时，健康检查也无法响应。
+调用栈显示关闭方停在 `turbo_ice_owner_close`，检查方仍在 `run_connectivity_checks`。
+
+跨线程关闭只会设置关闭请求并唤醒已登记的 CNet 等待。只有当前 ICE 所有者可以提交
+`ICE_STATE_CLOSED` 并执行回调。检查循环从网络处理返回后必须观察关闭请求，
+否则仅比较状态仍会看到 `ICE_STATE_CONNECTING`，并继续等待或重发。
+
+在 0.1.8 源码 `180e9d5` 上运行 `slate test --preset tests --compiler llvm-mingw --targets test_ice`。
+回归用例设置 4 秒连通性超时，修复前关闭耗时 3960 毫秒。修复后 49 项通过，
+包括 1 秒内返回 `ICE_AGENT_ERROR_CLOSED` 和关闭回调仍在检查线程执行。完整 `tests` 通过 37 组。
