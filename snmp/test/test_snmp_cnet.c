@@ -23,7 +23,11 @@ typedef int snmp_test_socket_t;
 #include <stdlib.h>
 #include <string.h>
 
-enum { SNMP_TEST_SOCKET_TIMEOUT_MS = 2000 };
+enum {
+  SNMP_TEST_EXPIRY_MS = 25,
+  SNMP_TEST_RESPONSE_MS = 1000,
+  SNMP_TEST_SOCKET_TIMEOUT_MS = 2000
+};
 
 typedef enum snmp_test_agent_behavior_e {
   SNMP_TEST_AGENT_RESPOND = 0,
@@ -394,8 +398,8 @@ static snmp_test_exchange_t snmp_test_exchange(snmp_test_agent_behavior_t behavi
                                            behavior == SNMP_TEST_AGENT_DROP_RESPONSE ||
                                                    behavior == SNMP_TEST_AGENT_EXHAUST_RETRIES ||
                                                    behavior == SNMP_TEST_AGENT_RETRY_THEN_RESPOND
-                                               ? 25u
-                                               : 1000u,
+                                               ? SNMP_TEST_EXPIRY_MS
+                                               : SNMP_TEST_RESPONSE_MS,
                                        .retries = behavior == SNMP_TEST_AGENT_EXHAUST_RETRIES ? 2u :
                                                   behavior == SNMP_TEST_AGENT_RETRY_THEN_RESPOND ? 1u : 0u,
                                        .recv_buffer_size = 1024u};
@@ -463,7 +467,7 @@ static snmp_test_v3_exchange_t snmp_test_v3_exchange(
       .port = port,
       .community = "public",
       .version = SNMP_VERSION_3,
-      .timeout_ms = response_time_offset == 0u ? 1000u : 25u,
+      .timeout_ms = SNMP_TEST_RESPONSE_MS,
       .retries = 0u,
       .recv_buffer_size = 1024u,
       .security_name = agent.security_name,
@@ -534,7 +538,7 @@ static snmp_test_walk_result_t snmp_test_walk_sequence(void) {
                                          .port = port,
                                          .community = "public",
                                          .version = SNMP_VERSION_2C,
-                                         .timeout_ms = 1000u,
+                                         .timeout_ms = SNMP_TEST_RESPONSE_MS,
                                          .retries = 0u,
                                          .recv_buffer_size = 1024u};
     client = snmp_client_create(&config);
@@ -573,7 +577,7 @@ static int snmp_test_walk_to_end_of_mib(void) {
                                          .port = port,
                                          .community = "public",
                                          .version = SNMP_VERSION_2C,
-                                         .timeout_ms = 1000u,
+                                         .timeout_ms = SNMP_TEST_RESPONSE_MS,
                                          .retries = 0u,
                                          .recv_buffer_size = 1024u};
     client = snmp_client_create(&config);
