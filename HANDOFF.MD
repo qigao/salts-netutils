@@ -58,3 +58,19 @@ Windows 上复现时，远端只收包而不应答，另一线程在 `ICE_STATE_
 在 0.1.8 源码 `180e9d5` 上运行 `slate test --preset tests --compiler llvm-mingw --targets test_ice`。
 回归用例设置 4 秒连通性超时，修复前关闭耗时 3960 毫秒。修复后 49 项通过，
 包括 1 秒内返回 `ICE_AGENT_ERROR_CLOSED` 和关闭回调仍在检查线程执行。完整 `tests` 通过 37 组。
+
+## Linux 全新并行构建有时找不到 libcnet.so
+
+在 Ubuntu 24.04 使用 Slate 0.1.26 和独立目录执行
+`slate build --preset tests --platform linux-x64 --compiler clang`。
+如果 `libSaltsICE.so` 已生成，链接 `turn_test` 却报告找不到 `libcnet.so`，
+检查该可执行文件的链接输入和 `-rpath-link`。生成图里的运行库复制任务可能晚于链接。
+已经有构建产物的目录和不同的并行顺序都会隐藏这个问题。
+
+Slate 0.1.26 会从直接使用的共享 SDK 包推导链接时搜索目录。Linux 示例和测试显式私有依赖
+相应的 CNet 或 Base 包。这样链接器能从 SDK 解析间接依赖，安装包不记录构建机路径。
+同样的顺序问题在 LDAP 和负载均衡目标上复现。修正后全新构建完成 170 步，ICE 通过 49 项。
+
+同次运行中，SNMP 畸形响应测试耗时 39 毫秒，超过原先用于丢包场景的 25 毫秒，
+提前返回了超时。该用例使用普通响应的期限，并检查测试端收到一次请求且发包成功。
+丢包和重传仍使用短期限，生产超时语义不变。

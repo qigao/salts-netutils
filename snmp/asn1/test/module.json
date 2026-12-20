@@ -7,6 +7,9 @@
         "private": {
           "deps": ["saltsnet_snmp_support", "tinytest"]
         },
+        "variants": [
+          { "when": { "os": "linux" }, "private": { "deps": ["salts"] } }
+        ],
         "test": {}
       }
     }

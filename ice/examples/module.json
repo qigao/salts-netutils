@@ -6,7 +6,10 @@
         "kind": "executable",
         "private": {
           "deps": ["SaltsICE"]
-        }
+        },
+        "variants": [
+          { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } }
+        ]
       }
     }
   ],

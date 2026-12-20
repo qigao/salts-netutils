@@ -7,7 +7,10 @@
       },
       "private": {
         "deps": ["SaltsTCPProxy", "salts"]
-      }
+      },
+      "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } }
+      ]
     }
   }
 }

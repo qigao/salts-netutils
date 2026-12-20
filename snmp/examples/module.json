@@ -6,7 +6,10 @@
         "kind": "executable",
         "private": {
           "deps": ["SaltsSNMP"]
-        }
+        },
+        "variants": [
+          { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } }
+        ]
       }
     }
   ]

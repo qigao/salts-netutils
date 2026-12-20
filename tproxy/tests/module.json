@@ -10,6 +10,7 @@
         "deps": ["SaltsTCPProxy", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "name": "salts_tcp_proxy" }
@@ -23,6 +24,7 @@
         "deps": ["SaltsLB", "SaltsTCPProxy", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "timeout": 30 }
@@ -36,6 +38,7 @@
         "deps": ["SaltsTCPProxy", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "when": { "config": "benchmark" },

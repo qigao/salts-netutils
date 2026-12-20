@@ -389,9 +389,9 @@ static snmp_test_exchange_t snmp_test_exchange(snmp_test_agent_behavior_t behavi
                                        .port = port,
                                        .community = "public",
                                        .version = SNMP_VERSION_2C,
+                                       /* Only cases that require expiry use the short deadline. */
                                        .timeout_ms =
                                            behavior == SNMP_TEST_AGENT_DROP_RESPONSE ||
-                                                   behavior == SNMP_TEST_AGENT_MALFORMED_RESPONSE ||
                                                    behavior == SNMP_TEST_AGENT_EXHAUST_RETRIES ||
                                                    behavior == SNMP_TEST_AGENT_RETRY_THEN_RESPOND
                                                ? 25u
@@ -638,6 +638,8 @@ spec("SNMP CNet transport") {
     const snmp_test_exchange_t exchange =
         snmp_test_exchange(SNMP_TEST_AGENT_MALFORMED_RESPONSE,
                            SNMP_PDU_GET_REQUEST);
+    check_equal(exchange.agent_status, 0);
+    check_equal(exchange.request_count, 1u);
     check_equal(exchange.status, SNMP_CLIENT_ERROR_RESPONSE);
   }
 

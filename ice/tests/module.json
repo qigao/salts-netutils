@@ -9,6 +9,7 @@
         "deps": ["SaltsICE", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "name": "stun_request" }
@@ -22,6 +23,7 @@
         "deps": ["SaltsICE", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "name": "ice_stun_gather" }
@@ -111,6 +113,7 @@
         "includeDirs": ["../src"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "name": "ice" }
@@ -124,6 +127,7 @@
         "deps": ["SaltsICE"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "driver": "llvm-mingw" }, "runtimeDeps": ["llvm_mingw_cxx_runtime"] }
       ],
       "test": { "name": "ice_public_header" }

@@ -9,6 +9,7 @@
         "deps": ["SaltsLB", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": { "name": "salts_lb" }

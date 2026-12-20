@@ -8,6 +8,9 @@
       "private": {
         "deps": ["ldap_client", "asn1", "salts", "tinytest"]
       },
+      "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } }
+      ],
       "test": {}
     },
     "test_ldap_cnet": {
@@ -19,6 +22,7 @@
         "deps": ["ldap_client", "salts", "tinytest"]
       },
       "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } },
         { "when": { "os": "windows" }, "private": { "libs": ["ws2_32"] } }
       ],
       "test": {}
@@ -31,6 +35,9 @@
       "private": {
         "deps": ["ldap_client", "asn1", "salts", "tinytest"]
       },
+      "variants": [
+        { "when": { "os": "linux" }, "private": { "deps": ["cnet"] } }
+      ],
       "testOnly": true
     }
   }
