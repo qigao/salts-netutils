@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import tarfile
@@ -25,6 +26,7 @@ VERSIONS = {name: PINS[key] for name, key in {
 DIST = ROOT / "dist"
 DIST.mkdir()
 sdks = []
+cache_sources = set()
 for profile, triplet in PROFILES.items():
     name = f"salts-netutils-{VERSION}-{profile}.tar"
     src = ROOT / "build/qualified-sdk" / f"salts-netutils-sdk-{profile}" / name
@@ -39,15 +41,19 @@ for profile, triplet in PROFILES.items():
     deps = data["dependencies"]
     if {n: d["version"] for n, d in deps["sdks"].items()} != VERSIONS:
         raise ValueError(f"Native SDK dependency identity mismatch: {profile}")
-    if deps["vcpkg_cache"]["version"] != PINS["VCPKG_CACHE_VERSION"]:
-        raise ValueError(f"Native SDK cache identity mismatch: {profile}")
+    if not re.fullmatch(r"[0-9a-f]{40}", deps["cache_source"]):
+        raise ValueError(f"Invalid infrastructure source: {profile}")
+    cache_sources.add(deps["cache_source"])
     target = DIST / name
     shutil.copyfile(src, target)
     with target.open("rb") as stream:
         sha = hashlib.file_digest(stream, "sha256").hexdigest()
     sdks.append({"profile": profile, "file": name, "sha256": sha,
                  "sizeBytes": target.stat().st_size, "sdk_manifest": data})
+if len(cache_sources) != 1:
+    raise ValueError("The master checkout changed during the qualification matrix")
 manifest = {
+    "cache_source": cache_sources.pop(),
     "schema": 1, "repository": os.environ["GITHUB_REPOSITORY"], "version": VERSION,
     "tag": f"v{VERSION}", "commit": SOURCE,
     "ci": {"runId": os.environ["GITHUB_RUN_ID"], "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"]},

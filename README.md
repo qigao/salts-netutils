@@ -532,15 +532,14 @@ the tests and can be run explicitly against a configured server with
 `slate run --preset tests --target test_ldap_integration`.
 
 For Android, set `ANDROID_NDK_LLVM_ROOT` to the NDK's prebuilt LLVM directory
-for the machine running Slate. Use the matching Android SDK roots and vcpkg
-triplet. [CI](.github/workflows/native-sdk-release.yml) checks ELF LOAD
+for the machine running Slate. Use the matching Android SDK roots. [CI](.github/workflows/native-sdk-release.yml) checks ELF LOAD
 alignment in both installed Android SDKs. Running target tests requires an
 Android device or emulator.
 
 ### Upstream dependency versions
 
-[.env.example](.env.example) selects vcpkg-cache 0.1.9, SaltsBase 0.1.17,
-CMeta 0.1.18, SaltsUtils 0.1.19 and the published SaltsCNet 0.1.31 SDK.
+[.env.example](.env.example) selects SaltsBase 0.1.17,
+CMeta 0.1.19, SaltsUtils 0.1.20 and the published SaltsCNet 0.1.32 SDK.
 Use the SaltsBase 0.1.17 archives from producer run
 [49800663010](https://github.com/qigao/salts-base/actions/runs/49800663010).
 Earlier archives with the same version have different digests. Restore into
@@ -548,10 +547,12 @@ a fresh directory and check the Base digest against CMeta and SaltsUtils.
 Use the SDKs built for the selected platform and compiler. The CI restore
 checks the CNet release archive against the [release lock](slates/ci/cnet-release-lock.json),
 the SDK provenance and the successful producer run. CNet records the source
-commit of its own cache tooling. SaltsNet separately pins the vcpkg-cache
-release used to restore its dependencies. Set `SALTS_CNET_ROOT`
-to the restored SDK prefix and `VCPKG_INSTALLED_DIR` to the cache receipt's
-vcpkg root. The published Windows SDK profiles use LLVM-MinGW.
+commit of its own cache tooling. SaltsNet uses the
+[vcpkg-cache master](https://github.com/qigao/vcpkg-cache/tree/master)
+checkout for compiler and generator setup. All SDK profiles must record the
+same infrastructure checkout. The build consumes the published SDKs directly
+and requires no separate port installation. Set `SALTS_CNET_ROOT` to the
+restored SDK prefix. The published Windows SDK profiles use LLVM-MinGW.
 
 Set `SALTSNET_RE2C_ROOT` and `LEMON_ROOT` from the vcpkg-cache receipts for
 `Qigao.Re2c.Binary` and `Qigao.Lemon.Binary`. Both executables run on the

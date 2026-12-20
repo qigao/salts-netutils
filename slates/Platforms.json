@@ -5,14 +5,10 @@
       "arch": "x64",
       "toolchains": [
         {
-          "id": "llvm-mingw-x64",
-          "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}",
-          "vcpkgTriplet": "qigao-x64-windows-llvm-mingw"
+          "id": "llvm-mingw-x64"
         },
         {
-          "id": "msvc-x64",
-          "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}",
-          "vcpkgTriplet": "x64-windows"
+          "id": "msvc-x64"
         }
       ]
     },
@@ -21,9 +17,7 @@
       "arch": "arm64",
       "toolchains": [
         {
-          "id": "llvm-mingw-arm64",
-          "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}",
-          "vcpkgTriplet": "qigao-arm64-windows-llvm-mingw"
+          "id": "llvm-mingw-arm64"
         }
       ]
     },
@@ -31,38 +25,38 @@
       "os": "linux",
       "arch": "x64",
       "toolchains": [
-        { "id": "linux-clang", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "x64-linux" },
-        { "id": "linux-gcc", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "x64-linux" }
+        { "id": "linux-clang" },
+        { "id": "linux-gcc" }
       ]
     },
     "linux-arm64": {
       "os": "linux",
       "arch": "arm64",
       "toolchains": [
-        { "id": "linux-clang", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "arm64-linux" },
-        { "id": "linux-gcc", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "arm64-linux" }
+        { "id": "linux-clang" },
+        { "id": "linux-gcc" }
       ]
     },
     "macos-arm64": {
       "os": "macos",
       "arch": "arm64",
       "toolchains": [
-        { "id": "macos-clang", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "arm64-osx" },
-        { "id": "macos-gcc", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "arm64-osx" }
+        { "id": "macos-clang" },
+        { "id": "macos-gcc" }
       ]
     },
     "android-arm64": {
       "os": "android",
       "arch": "arm64",
       "toolchains": [
-        { "id": "android-arm64", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "arm64-android" }
+        { "id": "android-arm64" }
       ]
     },
     "android-x64": {
       "os": "android",
       "arch": "x64",
       "toolchains": [
-        { "id": "android-x64", "vcpkgRoot": "${envPath:VCPKG_INSTALLED_DIR}", "vcpkgTriplet": "x64-android" }
+        { "id": "android-x64" }
       ]
     }
   },

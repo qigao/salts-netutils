@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -132,7 +133,7 @@ def restore_sdk(transport, name, version_key, target, profile, destination, base
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
 
 
-def restore_cnet(transport, profile, destination, base):
+def restore_cnet(transport, profile, triplet, destination, base):
     version = SELECTION["SALTS_CNET_VERSION"]
     repository = "qigao/salts-cnet"
     rid = {
@@ -160,7 +161,7 @@ def restore_cnet(transport, profile, destination, base):
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     if (manifest["version"] != version or manifest["repository"] != repository
             or manifest["tag"] != f"v{version}" or manifest["base_version"] != base["version"]
-            or manifest["cache_source"] != pin["cache_source"]):
+            or not re.fullmatch(r"[0-9a-f]{40}", manifest["cache_source"])):
         raise ValueError("CNet release was built against a different SDK family")
     if manifest["commit"] != pin["source"] or str(manifest["ci"]["runId"]) != pin["producer"]:
         raise ValueError("CNet manifest differs from the exact published producer")
@@ -180,7 +181,7 @@ def restore_cnet(transport, profile, destination, base):
     embedded = json.loads((root / "salts-cnet-sdk-manifest.json").read_text(encoding="utf-8-sig"))
     if (embedded != sdk["sdk_manifest"] or embedded["source"] != manifest["commit"]
             or embedded["version"] != version or embedded["profile"] != rid
-            or embedded["cache_source"] != pin["cache_source"]):
+            or embedded["triplet"] != triplet or embedded["cache_source"] != manifest["cache_source"]):
         raise ValueError("CNet embedded provenance mismatch")
     verify_package(root, "cnet", version)
     return root, {"version": version, "sha256": sdk["sha256"], "commit": manifest["commit"]}
@@ -192,13 +193,11 @@ def main():
     parser.add_argument("--triplet", required=True)
     parser.add_argument("--host", required=True)
     parser.add_argument("--upstream-dir", type=Path, default=SOURCE / "build" / "upstream",
-                        help="directory containing the pinned vcpkg-cache checkout and restored profiles")
+                        help="directory containing the vcpkg-cache master checkout and restored profiles")
     args = parser.parse_args()
     upstream_dir = args.upstream_dir.resolve()
     infra = upstream_dir / "vcpkg-cache"
-    tag = f"v{SELECTION['VCPKG_CACHE_VERSION']}"
-    subprocess.run(["git", "-C", infra, "describe", "--tags", "--exact-match", "--match", tag],
-                   check=True, stdout=subprocess.DEVNULL)
+    source = subprocess.check_output(["git", "-C", infra, "rev-parse", "HEAD"], text=True).strip()
     spec = importlib.util.spec_from_file_location("cache_transport", infra / "scripts" / "setup-compiler-toolchain.py")
     transport = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(transport)
@@ -206,7 +205,7 @@ def main():
     destination = upstream_dir / args.profile
     destination.mkdir(parents=True)
     environment = {key: SELECTION[key] for key in
-                   ("VCPKG_CACHE_VERSION", "SALTS_BASE_VERSION", "SALTS_CNET_VERSION",
+                   ("SALTS_BASE_VERSION", "SALTS_CNET_VERSION",
                     "CMETA_VERSION", "SALTS_UTILS_VERSION")}
     os.environ.update(environment)
 
@@ -216,21 +215,8 @@ def main():
                                            destination, versions.get("salts-base"))
         environment[f"{version_key}_ROOT"] = root.as_posix()
 
-    root, versions["salts-cnet"] = restore_cnet(transport, args.profile, destination, versions["salts-base"])
+    root, versions["salts-cnet"] = restore_cnet(transport, args.profile, args.triplet, destination, versions["salts-base"])
     environment["SALTS_CNET_ROOT"] = root.as_posix()
-
-    selection = destination / "vcpkg-release.json"
-    selection.write_text(json.dumps({
-        "schema": 1,
-        "source": {"kind": "github-release", "repository": "qigao/vcpkg-cache",
-                   "version_env": "VCPKG_CACHE_VERSION", "asset": f"installed-{args.triplet}.tar.xz"},
-    }), encoding="utf-8")
-    cache_lock = destination / "vcpkg.lock.json"
-    subprocess.run([*restore, "resolve-release", str(selection), "--output-lock", str(cache_lock)], check=True)
-    cache = capture(*restore, "locked", str(cache_lock),
-                    "--destination", str(destination / "vcpkg"), "--payload", "vcpkg_installed")
-    environment["VCPKG_INSTALLED_DIR"] = cache["root"]
-    environment["VCPKG_CACHE_REPOSITORY_ROOT"] = infra.as_posix()
 
     lock = destination / "re2c.lock.json"
     lock.write_text(json.dumps(RE2C), encoding="utf-8")
@@ -248,7 +234,7 @@ def main():
     provenance = destination / "inputs.json"
     provenance.write_text(json.dumps({
         "sdks": versions,
-        "vcpkg_cache": {"version": environment["VCPKG_CACHE_VERSION"], "sha256": cache["sha256"]},
+        "cache_source": source,
         "re2c": {"version": RE2C["source"]["version"], "sha256": re2c["sha256"]},
         "lemon": {"version": lemon["source"]["version"], "sha256": lemon["sha256"]},
         "slate": slate_input,

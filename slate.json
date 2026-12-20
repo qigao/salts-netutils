@@ -1,11 +1,10 @@
 {
-  "version": "0.1.9",
+  "version": "0.1.10",
   "include": ["slates/Platforms.json", "slates/Tools.json"],
   "env": [
     "LLVM_MINGW_ROOT",
     "VSDEVCMD_BAT",
     "ANDROID_NDK_LLVM_ROOT",
-    "VCPKG_INSTALLED_DIR",
     "SALTS_BASE_ROOT",
     "CMETA_ROOT",
     "SALTS_CNET_ROOT",

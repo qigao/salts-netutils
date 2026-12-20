@@ -53,18 +53,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read upstream pins
-        run: |
-          $inputs = ConvertFrom-StringData (Get-Content .env.example -Raw)
-          foreach ($key in @('VCPKG_CACHE_VERSION')) {
-            if (-not $inputs[$key]) { throw "Missing SDK pin $key" }
-            "$key=$($inputs[$key])" >> $env:GITHUB_ENV
-          }
-
       - uses: actions/checkout@v4
         with:
           repository: qigao/vcpkg-cache
-          ref: v${{ env.VCPKG_CACHE_VERSION }}
+          ref: master
           path: build/upstream/vcpkg-cache
           persist-credentials: false
 
